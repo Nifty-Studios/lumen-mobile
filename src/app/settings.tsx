@@ -9,7 +9,9 @@ import type { IconName } from "@lumen/shared/icons";
 import type { ImportSummary } from "@lumen/shared/client";
 import { router } from "expo-router";
 import { lumen } from "../db/lumen";
-import { useAccount } from "../data/hooks";
+import { useAccount, useModes } from "../data/hooks";
+import { LEGACY_MODES } from "@lumen/shared/client";
+import { ModeToggles } from "../components/ModePicker";
 import { SCENES, type SceneId } from "@lumen/shared/scenes";
 import { ScenePreview } from "../ambient/SceneLayer";
 import { useAmbient } from "../ambient/AmbientProvider";
@@ -22,6 +24,7 @@ export default function Settings() {
   const c = useColors();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+      <ModesSection />
       <Account />
       <People />
       <AiConnection />
@@ -34,6 +37,18 @@ export default function Settings() {
         Lumen {Application.nativeApplicationVersion ?? ""} · {lumen.account.current ? "Syncing" : "Notes stay on this phone"} · Icons by Lucide
       </Text>
     </ScrollView>
+  );
+}
+
+function ModesSection() {
+  const modes = useModes() ?? LEGACY_MODES;
+  const [error, setError] = useState<string>();
+  const c = useColors();
+  return (
+    <Section title="Lumen for…" note="Turning something off only hides it. Your tasks, pages and projects stay safe. Saved to your account.">
+      <ModeToggles value={modes} onChange={(m) => lumen.profile.setModes(m).then(() => setError(undefined), (e: Error) => setError(e.message))} />
+      {error ? <Text style={{ color: c.danger, marginTop: 8 }}>{error}</Text> : null}
+    </Section>
   );
 }
 

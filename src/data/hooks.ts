@@ -33,3 +33,10 @@ export function useAccount() {
   const { account } = lumen;
   return { user: account.current?.user, reminderDue: account.reminderDue(), skipped: account.skipped, available: account.available };
 }
+
+/** What Lumen is used for (the first-run choice), kept current; null before it's answered. */
+export function useModes() {
+  const [modes, setModes] = useState(() => lumen.profile.modes());
+  useEffect(() => lumen.profile.onChange(() => setModes(lumen.profile.modes())), []);
+  return modes;
+}

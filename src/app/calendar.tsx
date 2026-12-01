@@ -88,7 +88,9 @@ export default function CalendarScreen() {
   const weekdays = Array.from({ length: 7 }, (_, i) => parseYmd(addDays(gridStart, i)).toLocaleDateString(undefined, { weekday: "narrow" }));
 
   const row = (o: Occurrence, showDate = false) => (
-    <Pressable key={o.event.id + o.date} android_ripple={{ color: c.hover }} onPress={() => router.push({ pathname: "/event", params: { id: o.event.id, date: o.date } })} style={styles.agenda}>
+    <Pressable key={o.event.id + o.date} android_ripple={{ color: c.hover }} onPress={() =>
+        o.event.id.startsWith("task:") ? router.push({ pathname: "/task", params: { id: o.event.id.slice(5) } }) : router.push({ pathname: "/event", params: { id: o.event.id, date: o.date } })
+      } style={styles.agenda}>
       <StickerBadge sticker={o.event.sticker} size={34} />
       <View style={{ flex: 1 }}>
         <Text style={{ color: c.text, fontSize: 15.5 }} numberOfLines={1}>

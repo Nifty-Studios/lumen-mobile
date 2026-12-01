@@ -17,6 +17,9 @@ import {
   attachSpellcheck,
   filterSlashItems,
   lumenSchema,
+  SCRIPT_ELEMENTS,
+  SCRIPT_LABEL,
+  SCRIPT_NEXT,
   slashItems,
   snapshot,
   type Misspelling,
@@ -74,6 +77,8 @@ interface Props {
   onCheckWords: (words: string[]) => Promise<string[]>;
   onSuggest: (word: string) => Promise<string[]>;
   onAddWord: (word: string) => Promise<void>;
+  /** A screenplay document: start empty pages as a scene heading and show the element bar. */
+  script?: boolean;
 }
 
 const svg = (name: string, size: number, color = "currentColor") => ({ __html: iconSvg(name as IconName, { size, color }) });
@@ -90,7 +95,7 @@ async function imageToDataUrl(file: File): Promise<string> {
 
 export default function PageEditor(props: Props) {
   const { ref, title, icon, initialContent, editable, remote, dark, colors, onSave, onRename, onIconPress } = props;
-  const { spellcheck, dictionaryVersion, onCheckWords, onSuggest, onAddWord } = props;
+  const { spellcheck, dictionaryVersion, onCheckWords, onSuggest, onAddWord, script } = props;
   const editor = useCreateBlockNote(
     {
       schema: lumenSchema,
@@ -155,6 +160,51 @@ export default function PageEditor(props: Props) {
     return () => removeEventListener("pagehide", flush);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Screenplays: an empty document starts as a scene heading; Enter after a line starts the
+  // element that usually follows; the bar above the keyboard changes the current line's element.
+  const [element, setElement] = useState<string>();
+  useEffect(() => {
+    if (!script || !editable) return;
+    const doc = editor.document;
+    const first = doc[0];
+    if (doc.length === 1 && first?.type === "paragraph" && Array.isArray(first.content) && !first.content.length)
+      editor.updateBlock(first, { type: "script", props: { element: "scene" } } as never);
+    const sync = () => {
+      try {
+        const b = editor.getTextCursorPosition().block;
+        setElement((b.type as string) === "script" ? String((b.props as { element?: string }).element) : undefined);
+      } catch {
+        setElement(undefined);
+      }
+    };
+    const offSel = editor.onSelectionChange(sync);
+    const dom = editor.domElement;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.shiftKey) return;
+      const b = editor.getTextCursorPosition().block;
+      if ((b.type as string) !== "script") return;
+      const from = String((b.props as { element?: string }).element ?? "action") as keyof typeof SCRIPT_NEXT;
+      setTimeout(() => {
+        const now = editor.getTextCursorPosition().block;
+        if (now.id !== b.id && ((now.type as string) === "script" || now.type === "paragraph"))
+          editor.updateBlock(now, { type: "script", props: { element: SCRIPT_NEXT[from] } } as never);
+        sync();
+      }, 0);
+    };
+    dom?.addEventListener("keydown", onKey, true);
+    return () => {
+      offSel?.();
+      dom?.removeEventListener("keydown", onKey, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [script, editable]);
+  const setScriptElement = (next: string) => {
+    const b = editor.getTextCursorPosition().block;
+    editor.updateBlock(b, { type: "script", props: { element: next } } as never);
+    setElement(next);
+    editor.focus();
+  };
 
   /** Tapping empty space puts the caret at the end, adding a line if the last one has text. */
   const focusEnd = () => {
@@ -232,6 +282,24 @@ export default function PageEditor(props: Props) {
           focusEnd();
         }}
       />
+      {script && element ? (
+        <div className="script-bar">
+          {SCRIPT_ELEMENTS.map((e) => (
+            <button
+              key={e}
+              className={e === element ? "on" : ""}
+              // On touchend: a tap that hides the keyboard can otherwise be swallowed (see SlashMenu).
+              onTouchEnd={(ev) => {
+                ev.preventDefault();
+                setScriptElement(e);
+              }}
+              onClick={() => setScriptElement(e)}
+            >
+              {SCRIPT_LABEL[e] === "Parenthetical" ? "Paren" : SCRIPT_LABEL[e].replace(" heading", "")}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {misspelling && (
         <SpellPopup
           misspelling={misspelling}
@@ -451,6 +519,23 @@ const css = EDITOR_FONT_CSS + `
   .bn-root .bn-mobile-formatting-toolbar .bn-toolbar button { border-radius: 10px; color: var(--muted); }
   .bn-root .bn-mobile-formatting-toolbar .bn-toolbar button[data-selected="true"] { color: var(--text); background: var(--hover); }
   body:has(.slash) .bn-mobile-formatting-toolbar { display: none; }
+
+  .lumen-script { position: relative; width: 100%; font-family: "Courier Prime", "Courier New", Courier, monospace; font-size: 15px; line-height: 1.5; }
+  .lumen-script[data-element="scene"] { margin-top: 1em; text-transform: uppercase; font-weight: 700; }
+  .lumen-script[data-element="action"] { margin-top: .5em; }
+  .lumen-script[data-element="character"] { margin-top: .7em; padding-left: 30%; text-transform: uppercase; }
+  .lumen-script[data-element="parenthetical"] { padding-left: 22%; padding-right: 14%; }
+  .lumen-script[data-element="parenthetical"] .lumen-script-content::before { content: "("; color: var(--faint); }
+  .lumen-script[data-element="parenthetical"] .lumen-script-content::after { content: ")"; color: var(--faint); }
+  .lumen-script[data-element="dialogue"] { padding-left: 12%; padding-right: 8%; }
+  .lumen-script[data-element="transition"] { margin-top: .7em; text-align: right; text-transform: uppercase; }
+  .lumen-comment { background: color-mix(in srgb, #f5c542 28%, transparent); border-radius: 3px; }
+  .lumen-footnote { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; }
+  .lumen-footnote::after { content: "•"; color: var(--accent); font-size: .7em; vertical-align: super; }
+  .script-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; background: var(--surface);
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 -10px 30px -18px var(--shadow); }
+  .script-bar button { flex: none; border: 0; border-radius: 12px; padding: 8px 12px; background: var(--hover); color: var(--text); font: 13px system-ui, Roboto, sans-serif; }
+  .script-bar button.on { background: var(--accent); color: var(--accent-text); }
 
   .lumen-callout { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 12px 14px 12px 10px; border-radius: 14px; background: var(--accent-soft); }
   .lumen-callout-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 9px; background: transparent; color: var(--accent); }

@@ -10,7 +10,10 @@ import type { Space } from "@lumen/shared/schema/client";
 import { moodOf, textOnSky, type ClockFormat } from "@lumen/shared/ambient";
 import type { IconName } from "@lumen/shared/icons";
 import { lumen } from "../db/lumen";
-import { useAccount, useLive } from "../data/hooks";
+import { useAccount, useLive, useModes } from "../data/hooks";
+import { bucketOf, compareTasks } from "@lumen/shared/tasks";
+import { TaskRow } from "../components/TaskRow";
+import { session } from "../lib/session";
 import { PageRow } from "../components/PageRow";
 import { Icon } from "../components/Icon";
 import { ChoiceSheet, NameDialog, type Choice } from "../components/Sheets";
@@ -105,7 +108,7 @@ function SkyHeader() {
           <RoundButton icon="search" ink={ink} onPress={() => router.push("/search")} label="Search" />
           <RoundButton icon="calendar-days" ink={ink} onPress={() => router.push("/calendar")} label="Calendar" />
           {lumen.account.current ? <InboxButton ink={ink} /> : null}
-          {role === "viewer" ? null : <RoundButton icon="plus" ink={ink} onPress={() => newPage(null)} label="New page" />}
+          {role === "viewer" ? null : <RoundButton icon="plus" ink={ink} onPress={() => (lumen.profile.modes()?.notes === false ? router.push("/tasks") : newPage(null))} label="New" />}
           <RoundButton icon="settings" ink={ink} onPress={() => router.push("/settings")} label="Settings" />
         </View>
       </View>
@@ -163,11 +166,74 @@ function TodayCard() {
   );
 }
 
+/** Today's tasks, tickable from home, with a way into the full list. */
+function TasksCard() {
+  const c = useColors();
+  const today = todayYmd();
+  const data = useLive(() => lumen.tasks.load(), []);
+  const due = (data?.tasks ?? [])
+    .filter((t) => !t.parentId && (bucketOf(t, today) === "today" || bucketOf(t, today) === "overdue"))
+    .sort((a, b) => compareTasks(a, b))
+    .slice(0, 5);
+  return (
+    <View style={[styles.card, { backgroundColor: c.hover, paddingHorizontal: 4, paddingBottom: 6 }]}>
+      <Pressable onPress={() => router.push("/tasks")} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 10, marginBottom: 2 }}>
+        <Text style={{ color: c.faint, fontSize: 11, letterSpacing: 1.5, fontWeight: "600", flex: 1 }}>TODAY</Text>
+        <Text style={{ color: c.muted, fontSize: 13 }}>All tasks</Text>
+        <Icon name="chevron-right" size={15} color={c.muted} />
+      </Pressable>
+      {due.length ? (
+        due.map((t) => <TaskRow key={t.id} task={t} showDue={t.due !== today} onPress={() => router.push({ pathname: "/task", params: { id: t.id } })} />)
+      ) : (
+        <Pressable onPress={() => router.push("/tasks")} style={{ padding: 12 }}>
+          <Text style={{ color: c.muted, fontSize: 14.5 }}>Nothing due today. Tap to add a task.</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** Writing projects with today's words. */
+function WritingCard() {
+  const c = useColors();
+  const data = useLive(async () => {
+    const projects = (await lumen.writing.projects()).slice(0, 3);
+    return Promise.all(projects.map(async (p) => ({ p, g: await lumen.writing.progress(p.id) })));
+  }, []);
+  return (
+    <View style={[styles.card, { backgroundColor: c.hover }]}>
+      <Pressable onPress={() => router.push("/writing")} style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
+        <Text style={{ color: c.faint, fontSize: 11, letterSpacing: 1.5, fontWeight: "600", flex: 1 }}>WRITING</Text>
+        <Text style={{ color: c.muted, fontSize: 13 }}>Projects</Text>
+        <Icon name="chevron-right" size={15} color={c.muted} />
+      </Pressable>
+      {data?.length ? (
+        data.map(({ p, g }) => (
+          <Pressable key={p.id} onPress={() => router.push(`/writing/${p.id}`)} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 }}>
+            <Icon name={(p.icon as IconName) ?? "book-open"} size={18} color={c.accent} />
+            <Text style={{ color: c.text, fontFamily: FONTS.serif, fontSize: 16.5, flex: 1 }} numberOfLines={1}>
+              {p.title}
+            </Text>
+            <Text style={{ color: c.faint, fontSize: 12.5 }}>
+              {g?.today ? `+${g.today.toLocaleString()} today` : `${(g?.total ?? 0).toLocaleString()} words`}
+            </Text>
+          </Pressable>
+        ))
+      ) : (
+        <Pressable onPress={() => router.push("/writing")}>
+          <Text style={{ color: c.muted, fontSize: 14.5, paddingVertical: 4 }}>Start your first project.</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 /** Coming back to Lumen without a birthday on file: ask once (later again after "Not now"). */
 function AskBirthday() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => lumen.profile.shouldAsk() && setOpen(true), 2500);
+    // Not right after "What do you need Lumen for?": one question at a time.
+    const t = setTimeout(() => !session.askedModes && lumen.profile.shouldAsk() && setOpen(true), 2500);
     return () => clearTimeout(t);
   }, []);
   return <BirthdayPrompt visible={open} onClose={() => setOpen(false)} />;
@@ -316,6 +382,7 @@ function RoundButton({ icon, ink, onPress, label }: { icon: IconName; ink: strin
 
 export default function Home() {
   const c = useColors();
+  const modes = useModes() ?? { tasks: true, notes: true, writing: false };
   // Bumped when the workspace is switched (a phone-local choice, not a data change).
   const [picked, setPicked] = useState(0);
   const data = useLive(async () => {
@@ -326,7 +393,8 @@ export default function Home() {
       space,
       spaces,
       role: spaces.find((s) => s.space.id === space?.id)?.role,
-      tree: space ? await lumen.pageTree(space) : [],
+      // Writing projects live under Writing, not in the page list.
+      tree: space ? (await lumen.pageTree(space)).filter((n) => !n.page.format.project) : [],
       // pageTree only reads `pages`, so shared pages make a little tree of their own.
       shared: (await lumen.pageTree({ pages: shared.map((s) => s.page.id) } as Space)).map((node) => ({
         node,
@@ -401,7 +469,7 @@ export default function Home() {
       <View style={[styles.sheet, { backgroundColor: c.bg, shadowColor: "#000" }]}>
         <FlatList
           data={
-            data
+            data && modes.notes
               ? [
                   ...flatten(data.tree, open, canEdit(data.role)),
                   ...data.shared.flatMap(({ node, role }, i) =>
@@ -417,7 +485,9 @@ export default function Home() {
               <WhatsNewCard />
               <UpdateCard />
               <AccountCard />
+              {modes.tasks ? <TasksCard /> : null}
               <TodayCard />
+              {modes.writing ? <WritingCard /> : null}
               {data && data.spaces.length > 1 && data.space ? (
                 <Pressable
                   onPress={() =>
@@ -439,6 +509,7 @@ export default function Home() {
                   <Icon name="chevrons-up-down" size={15} color={c.faint} />
                 </Pressable>
               ) : null}
+              {modes.notes ? (
               <View style={styles.pagesHeader}>
                 <Text style={[styles.section, { color: c.faint, flex: 1 }]}>PAGES</Text>
                 {data?.space && canEdit(data.role) ? (
@@ -452,6 +523,7 @@ export default function Home() {
                   </Pressable>
                 ) : null}
               </View>
+              ) : null}
             </>
           }
           renderItem={({ item: { node, depth, editable, sharedStart } }) => (
@@ -478,9 +550,9 @@ export default function Home() {
             )}
             </>
           )}
-          ListEmptyComponent={tree ? <Text style={{ color: c.muted, padding: 24, textAlign: "center" }}>No pages yet. Tap + to start one.</Text> : undefined}
+          ListEmptyComponent={tree && modes.notes ? <Text style={{ color: c.muted, padding: 24, textAlign: "center" }}>No pages yet. Tap + to start one.</Text> : undefined}
           ListFooterComponent={
-            <Pressable onPress={() => router.push("/trash")} android_ripple={{ color: c.hover }} style={styles.trash}>
+            !modes.notes ? undefined : <Pressable onPress={() => router.push("/trash")} android_ripple={{ color: c.hover }} style={styles.trash}>
               <Icon name="trash" size={18} color={c.muted} />
               <Text style={{ color: c.muted, fontSize: 15 }}>Trash{trashCount ? ` · ${trashCount}` : ""}</Text>
             </Pressable>

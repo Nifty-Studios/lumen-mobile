@@ -1,4 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { LEGACY_MODES, type Modes } from "@lumen/shared/client";
+import { useModes } from "../data/hooks";
+import { ModePicker } from "../components/ModePicker";
+import { session } from "../lib/session";
 import { AppState, Text, View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -112,14 +116,50 @@ export default function RootLayout() {
           }}
         />
       ) : (
-        <>
+        <AskModes>
           <ThemedStack />
           <SceneGround />
           <NoticeBanner />
           <NotificationTaps />
-        </>
+        </AskModes>
       )}
     </AmbientProvider>
+  );
+}
+
+/**
+ * Asks "What do you need Lumen for?" once per account. A signed-in phone first checks the
+ * account (the desktop may have answered already). People who used Lumen before 2.0 get notes
+ * and tasks ticked, so nothing they had disappears.
+ */
+function AskModes({ children }: { children: ReactNode }) {
+  const modes = useModes();
+  const [ask, setAsk] = useState<{ initial: Modes; returning: boolean }>();
+  useEffect(() => {
+    if (modes) return;
+    let live = true;
+    void (async () => {
+      if (lumen.account.current) await Promise.race([lumen.profile.sync(), new Promise((r) => setTimeout(r, 4000))]);
+      if (!live || lumen.profile.modes()) return;
+      const space = await lumen.getSpace();
+      const returning = (space ? (await lumen.pageTree(space)).length : 0) > 1;
+      setAsk({ initial: returning ? LEGACY_MODES : { tasks: false, notes: false, writing: false }, returning });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [modes]);
+  if (modes) return <>{children}</>;
+  if (!ask) return <LoadingMark />;
+  return (
+    <ModePicker
+      initial={ask.initial}
+      returning={ask.returning}
+      onDone={(m) => {
+        session.askedModes = true;
+        return lumen.profile.setModes(m);
+      }}
+    />
   );
 }
 
@@ -161,6 +201,10 @@ function ThemedStack() {
         <Stack.Screen name="dictionary" options={{ title: "Dictionary" }} />
         <Stack.Screen name="calendar" options={{ title: "Calendar" }} />
         <Stack.Screen name="event" options={{ title: "Event", presentation: "modal" }} />
+        <Stack.Screen name="tasks" options={{ title: "Tasks" }} />
+        <Stack.Screen name="task" options={{ title: "Task", presentation: "modal" }} />
+        <Stack.Screen name="writing/index" options={{ title: "Writing" }} />
+        <Stack.Screen name="writing/[id]" options={{ title: "" }} />
       </Stack>
     </>
   );

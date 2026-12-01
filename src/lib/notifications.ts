@@ -24,6 +24,8 @@ export function ago(t: number) {
 /** Opens what a notification in the bar (or the in-app banner) is about. */
 export async function openNotificationData(data: NotificationData | undefined) {
   if (!data) return;
+  // A task's reminder opens the task; an event's opens its day.
+  if (data.kind === "reminder" && data.eventId.startsWith("task:")) return router.push({ pathname: "/task", params: { id: data.eventId.slice(5) } });
   if (data.kind === "reminder") return router.push({ pathname: "/calendar", params: { date: data.date } });
   if (data.notificationId) void lumen.inbox.markRead([data.notificationId]);
   if (data.noticeKind === "friend_request" || data.noticeKind === "friend_accepted") return router.push("/friends");

@@ -29,6 +29,10 @@ export default function PageScreen() {
   const [dictionaryVersion, setDictionaryVersion] = useState(0);
   useEffect(() => onSpellChange(() => setDictionaryVersion((v) => v + 1)), []);
   const readOnly = useLive(() => lumen.roleOf(id), [id]) === "viewer";
+  // A document in a writing project: its words count towards the project's daily goal.
+  const project = useLive(() => lumen.writing.projectOf(id), [id]);
+  const wordsTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(wordsTimer.current), []);
   const { settings } = useAmbient();
   const glass = settings.skyBehindPage;
   const headerHeight = useSafeAreaInsets().top + 56; // Android's stack header
@@ -143,7 +147,14 @@ export default function PageScreen() {
         onCheckWords={misspelled}
         onSuggest={suggest}
         onAddWord={(word) => lumen.dictionary.add(word)}
-        onSave={(doc) => session!.save(doc)}
+        onSave={async (doc) => {
+          await session!.save(doc);
+          if (project) {
+            clearTimeout(wordsTimer.current);
+            wordsTimer.current = setTimeout(() => void lumen.writing.recordWords(project.id), 2500);
+          }
+        }}
+        script={project?.meta.kind === "screenplay"}
         onRename={(title) => lumen.renamePage(id, title)}
         onIconPress={async () => setPicking(true)}
       />
