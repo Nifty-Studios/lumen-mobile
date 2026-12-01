@@ -14,6 +14,7 @@ import { useAccount, useLive, useModes } from "../data/hooks";
 import { bucketOf, compareTasks } from "@lumen/shared/tasks";
 import { TaskRow } from "../components/TaskRow";
 import { session } from "../lib/session";
+import { pickPdf } from "../lib/files";
 import { PageRow } from "../components/PageRow";
 import { Icon } from "../components/Icon";
 import { ChoiceSheet, NameDialog, type Choice } from "../components/Sheets";
@@ -44,6 +45,27 @@ const flatten = (nodes: PageNode[], toggled: Set<string>, editable: boolean, dep
     { node, depth, editable },
     ...(isOpen(node, toggled) ? flatten(node.children, toggled, editable, isGroup(node.page) ? depth : depth + 1) : []),
   ]);
+
+/** A PDF from the phone becomes a page that holds it (marked up on a computer, read anywhere). */
+async function openPdf() {
+  const file = await pickPdf();
+  const space = await lumen.getSpace();
+  if (!file || !space) return;
+  const id = await lumen.createPage(space, null);
+  const ref = await lumen.files.add({ spaceId: space.id, blockId: id, name: file.name, type: "application/pdf", data: file.bytes });
+  await lumen.store.write([
+    {
+      table: "block",
+      id,
+      changes: [
+        { path: ["properties"], value: { title: [{ text: file.name.replace(/\.pdf$/i, "") }] } },
+        { path: ["format", "pdf"], value: { ...ref, mode: "view" } },
+        { path: ["format", "icon"], value: { type: "icon", name: "file-text", color: "red" } },
+      ],
+    },
+  ]);
+  router.push(`/page/${id}`);
+}
 
 async function newPage(parentId: string | null, spaceId?: string) {
   // A page inside a shared page belongs to that page's workspace, which may not be on this phone.
@@ -85,7 +107,7 @@ function useNow() {
   return now;
 }
 
-function SkyHeader() {
+function SkyHeader({ onNew }: { onNew: () => void }) {
   const { sky, theme, settings, celebration } = useAmbient();
   const insets = useSafeAreaInsets();
   const now = useNow();
@@ -108,7 +130,7 @@ function SkyHeader() {
           <RoundButton icon="search" ink={ink} onPress={() => router.push("/search")} label="Search" />
           <RoundButton icon="calendar-days" ink={ink} onPress={() => router.push("/calendar")} label="Calendar" />
           {lumen.account.current ? <InboxButton ink={ink} /> : null}
-          {role === "viewer" ? null : <RoundButton icon="plus" ink={ink} onPress={() => (lumen.profile.modes()?.notes === false ? router.push("/tasks") : newPage(null))} label="New" />}
+          {role === "viewer" ? null : <RoundButton icon="plus" ink={ink} onPress={() => (lumen.profile.modes()?.notes === false ? router.push("/tasks") : onNew())} label="New" />}
           <RoundButton icon="settings" ink={ink} onPress={() => router.push("/settings")} label="Settings" />
         </View>
       </View>
@@ -465,7 +487,17 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.tokens.skyBottom }}>
-      <SkyHeader />
+      <SkyHeader
+        onNew={() =>
+          setSheet({
+            title: "New",
+            choices: [
+              { label: "New page", icon: "file-plus", onPress: () => void newPage(null) },
+              { label: "Open a PDF", icon: "file-text", onPress: () => void openPdf() },
+            ],
+          })
+        }
+      />
       <View style={[styles.sheet, { backgroundColor: c.bg, shadowColor: "#000" }]}>
         <FlatList
           data={

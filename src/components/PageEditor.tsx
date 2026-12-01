@@ -537,6 +537,21 @@ const css = EDITOR_FONT_CSS + `
   .script-bar button { flex: none; border: 0; border-radius: 12px; padding: 8px 12px; background: var(--hover); color: var(--text); font: 13px system-ui, Roboto, sans-serif; }
   .script-bar button.on { background: var(--accent); color: var(--accent-text); }
 
+  .bn-editor table { border-collapse: separate; border-spacing: 2px; }
+  .bn-editor table td, .bn-editor table th { border: 0 !important; background: var(--hover); padding: 6px 8px; border-radius: 6px; }
+  .bn-editor table tr:first-child td, .bn-editor table th { background: var(--active); font-weight: 600; }
+  .bn-block-content[data-content-type="pageBreak"] { height: 24px; display: grid; place-items: center; }
+  .bn-block-content[data-content-type="pageBreak"] > * { display: none; }
+  .bn-block-content[data-content-type="pageBreak"]::after { content: "Page break"; font: 10px system-ui, Roboto, sans-serif; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--faint); background: var(--hover); padding: 2px 10px; border-radius: 99px; }
+  .lumen-toc { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 12px 14px; border-radius: 14px; background: var(--hover); }
+  .lumen-toc-title { font: 600 11px system-ui, Roboto, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); margin-bottom: 4px; }
+  .lumen-toc-empty { font-size: 13px; color: var(--faint); }
+  .lumen-toc-item { color: var(--text); text-decoration: none; padding: 2px 4px; }
+  .lumen-toc-item.level-2 { padding-left: 18px; }
+  .lumen-toc-item.level-3 { padding-left: 32px; color: var(--muted); }
+  .lumen-cite { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 4px; padding: 0 2px; }
+
   .lumen-callout { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 12px 14px 12px 10px; border-radius: 14px; background: var(--accent-soft); }
   .lumen-callout-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 9px; background: transparent; color: var(--accent); }
   .lumen-callout-content { flex: 1; min-width: 0; }

@@ -17,6 +17,7 @@ import { Icon } from "../../components/Icon";
 import { ChoiceSheet, type Choice } from "../../components/Sheets";
 import { useColors } from "../../theme";
 import { misspelled, onSpellChange, suggest } from "../../lib/spell";
+import { openInOtherApp } from "../../lib/files";
 
 export default function PageScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -116,6 +117,8 @@ export default function PageScreen() {
           <Text style={{ color: c.text, flex: 1 }}>This page is in the trash. Tap to restore.</Text>
         </Pressable>
       )}
+      {page.format.pdf ? <PdfCard page={page} /> : null}
+      {page.format.pdf ? null : (
       <PageEditor
         ref={editor}
         dom={{ style: { flex: 1, backgroundColor: "transparent" }, containerStyle: { flex: 1, marginTop: glass ? headerHeight : 0, backgroundColor: "transparent" } }}
@@ -158,6 +161,7 @@ export default function PageScreen() {
         onRename={(title) => lumen.renamePage(id, title)}
         onIconPress={async () => setPicking(true)}
       />
+      )}
       <ChoiceSheet title={menuOpen ? (readOnly ? `${pageTitle(page)} · view only` : pageTitle(page)) : undefined} choices={menu()} onClose={() => setMenuOpen(false)} />
       <IconSheet
         visible={picking}
@@ -168,6 +172,49 @@ export default function PageScreen() {
           setPicking(false);
         }}
       />
+    </View>
+  );
+}
+
+/** An opened PDF on the phone: its name, and a way to read it in a PDF app. */
+function PdfCard({ page }: { page: Block }) {
+  const c = useColors();
+  const ref = page.format.pdf as unknown as { id: string; name: string; size: number };
+  const marks = Array.isArray(page.properties.pdf_marks) ? page.properties.pdf_marks.length : 0;
+  const [state, setState] = useState<"idle" | "busy" | "missing">("idle");
+  return (
+    <View style={{ margin: 18, marginTop: 24, borderRadius: 24, padding: 20, backgroundColor: c.hover, gap: 6 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ width: 46, height: 46, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: c.accentSoft }}>
+          <Icon name="file-text" size={22} color={c.accent} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.text, fontSize: 17, fontWeight: "600" }} numberOfLines={2}>
+            {ref.name}
+          </Text>
+          <Text style={{ color: c.muted, fontSize: 13 }}>PDF · {Math.max(1, Math.round(ref.size / 1024))} KB</Text>
+        </View>
+      </View>
+      <Text style={{ color: c.muted, fontSize: 13.5, lineHeight: 19, marginTop: 6 }}>
+        {marks
+          ? `It has ${marks} ${marks === 1 ? "mark" : "marks"} from Lumen on a computer. They show in the PDF once it's saved there; here you'll see the original.`
+          : "Marking up and editing PDFs is on Lumen for computers. Here you can read it in your PDF app."}
+      </Text>
+      <Pressable
+        disabled={state === "busy"}
+        onPress={async () => {
+          setState("busy");
+          const bytes = await lumen.files.get(ref.id);
+          if (!bytes) return setState("missing");
+          await openInOtherApp(ref.name, "application/pdf", bytes).catch(() => {});
+          setState("idle");
+        }}
+        style={{ marginTop: 12, alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: c.accent, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10 }}
+      >
+        <Icon name="external-link" size={16} color={c.accentText} />
+        <Text style={{ color: c.accentText, fontWeight: "600" }}>{state === "busy" ? "Opening…" : "Open the PDF"}</Text>
+      </Pressable>
+      {state === "missing" ? <Text style={{ color: c.danger, fontSize: 13 }}>It isn't on this phone yet. Connect to the internet and try again.</Text> : null}
     </View>
   );
 }

@@ -18,3 +18,29 @@ export async function pickZip(): Promise<{ name: string; bytes: Uint8Array } | n
   if (!asset) return null;
   return { name: asset.name, bytes: await new File(asset.uri).bytes() };
 }
+
+/**
+ * Opens one of Lumen's files (an opened PDF or Word document) in an app that can show it,
+ * falling back to the share sheet when no app takes it directly.
+ */
+export async function openInOtherApp(name: string, type: string, bytes: Uint8Array) {
+  const { getContentUriAsync } = await import("expo-file-system/legacy");
+  const IntentLauncher = await import("expo-intent-launcher");
+  const file = new File(Paths.cache, name.replace(/[\/:*?"<>|]+/g, "_"));
+  if (file.exists) file.delete();
+  await file.write(bytes);
+  try {
+    const uri = await getContentUriAsync(file.uri);
+    await IntentLauncher.startActivityAsync("android.intent.action.VIEW", { data: uri, type, flags: 1 });
+  } catch {
+    await Sharing.shareAsync(file.uri, { mimeType: type, dialogTitle: name });
+  }
+}
+
+/** Picks a PDF and keeps it as a page (marked up and edited on a computer, read here). */
+export async function pickPdf(): Promise<{ name: string; bytes: Uint8Array } | null> {
+  const result = await DocumentPicker.getDocumentAsync({ type: ["application/pdf"], copyToCacheDirectory: true });
+  const asset = result.canceled ? undefined : result.assets[0];
+  if (!asset) return null;
+  return { name: asset.name, bytes: await new File(asset.uri).bytes() };
+}
