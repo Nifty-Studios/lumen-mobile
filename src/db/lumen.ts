@@ -3,7 +3,8 @@
 
 import "../polyfills";
 import { openDatabaseSync, type SQLiteBindValue } from "expo-sqlite";
-import { createLumen, type QueryMethod, type SqlDriver } from "@lumen/shared/client";
+import { createLumen, type FileCache, type QueryMethod, type SqlDriver } from "@lumen/shared/client";
+import { Directory, File, Paths } from "expo-file-system";
 
 const sqlite = openDatabaseSync("lumen.db");
 sqlite.execSync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
@@ -39,4 +40,19 @@ const driver: SqlDriver = {
 const url = process.env.EXPO_PUBLIC_LUMEN_SERVER;
 const legacyToken = process.env.EXPO_PUBLIC_LUMEN_TOKEN;
 
-export const lumen = createLumen(driver, { server: url ? { url, deviceName: "Android phone", legacyToken } : undefined });
+/** File bytes in the app's document folder, one file per id (kept, unlike the cache folder). */
+const fileDir = new Directory(Paths.document, "files");
+const files: FileCache = {
+  async put(id, data) {
+    if (!fileDir.exists) fileDir.create({ intermediates: true });
+    const f = new File(fileDir, id);
+    if (f.exists) f.delete();
+    f.write(data);
+  },
+  async get(id) {
+    const f = new File(fileDir, id);
+    return f.exists ? f.bytes() : undefined;
+  },
+};
+
+export const lumen = createLumen(driver, { server: url ? { url, deviceName: "Android phone", legacyToken } : undefined, files });
