@@ -68,9 +68,70 @@ export default function PageScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
+  // The editor is a DOM component: every render re-sends all of its props (the page's whole first
+  // content included) into its webview, which re-renders the editor there. The page record changes
+  // with every save, so the editor element is kept as long as what it shows stays the same, and its
+  // callbacks read the latest session through a ref.
+  const latest = useRef({ session, project });
+  latest.current = { session, project };
+  const icon = page?.format.icon ? resolveIcon(page.format.icon) : null;
+  const iconTint = icon ? iconColor(icon.color, c.dark) : undefined;
+  const t = c.tokens;
+  const pdf = !!page?.format.pdf;
+  const script = project?.meta.kind === "screenplay";
+  const editorView = useMemo(
+    () =>
+      !initial || pdf ? null : (
+        <PageEditor
+          ref={editor}
+          dom={{ style: { flex: 1, backgroundColor: "transparent" }, containerStyle: { flex: 1, marginTop: glass ? headerHeight : 0, backgroundColor: "transparent" } }}
+          title={initial.title}
+          icon={icon ? { name: icon.name, ...(iconTint ? { color: iconTint } : {}) } : null}
+          initialContent={initial.content}
+          editable={!readOnly}
+          remote={remote}
+          dark={c.dark}
+          colors={{
+            // Over the sky the page is frosted glass, so the weather shows through while writing.
+            bg: glass ? t.glass : c.bg,
+            surface: t.surface,
+            text: t.text,
+            muted: t.muted,
+            faint: t.faint,
+            hover: t.hover,
+            active: t.active,
+            border: t.border,
+            accent: t.accent,
+            accentSoft: t.accentSoft,
+            accentText: t.accentText,
+            selection: t.selection,
+            shadow: t.shadow,
+            danger: t.danger,
+          }}
+          spellcheck={settings.spellcheck}
+          dictionaryVersion={dictionaryVersion}
+          onCheckWords={misspelled}
+          onSuggest={suggest}
+          onAddWord={(word) => lumen.dictionary.add(word)}
+          onSave={async (doc) => {
+            const { session, project } = latest.current;
+            await session!.save(doc);
+            if (project) {
+              clearTimeout(wordsTimer.current);
+              wordsTimer.current = setTimeout(() => void lumen.writing.recordWords(project.id), 2500);
+            }
+          }}
+          script={script}
+          onRename={(title) => lumen.renamePage(id, title)}
+          onIconPress={async () => setPicking(true)}
+        />
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [initial, pdf, glass, headerHeight, icon?.name, iconTint, readOnly, remote, c.dark, c.bg, t, settings.spellcheck, dictionaryVersion, script, id],
+  );
+
   if (!page || !initial) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
 
-  const icon = page.format.icon ? resolveIcon(page.format.icon) : null;
   const menu = (): Choice[] => [
     ...(lumen.account.available ? [{ label: "Share", icon: "users" as const, onPress: () => router.push(`/share/${page.id}`) }] : []),
     ...(readOnly
@@ -91,7 +152,6 @@ export default function PageScreen() {
         ]),
   ];
 
-  const t = c.tokens;
   return (
     <View style={{ flex: 1, backgroundColor: glass ? c.tokens.skyBottom : c.bg }}>
       {glass ? (
@@ -118,50 +178,7 @@ export default function PageScreen() {
         </Pressable>
       )}
       {page.format.pdf ? <PdfCard page={page} /> : null}
-      {page.format.pdf ? null : (
-      <PageEditor
-        ref={editor}
-        dom={{ style: { flex: 1, backgroundColor: "transparent" }, containerStyle: { flex: 1, marginTop: glass ? headerHeight : 0, backgroundColor: "transparent" } }}
-        title={initial.title}
-        icon={icon ? { name: icon.name, ...(iconColor(icon.color, c.dark) ? { color: iconColor(icon.color, c.dark)! } : {}) } : null}
-        initialContent={initial.content}
-        editable={!readOnly}
-        remote={remote}
-        dark={c.dark}
-        colors={{
-          // Over the sky the page is frosted glass, so the weather shows through while writing.
-          bg: glass ? t.glass : c.bg,
-          surface: t.surface,
-          text: t.text,
-          muted: t.muted,
-          faint: t.faint,
-          hover: t.hover,
-          active: t.active,
-          border: t.border,
-          accent: t.accent,
-          accentSoft: t.accentSoft,
-          accentText: t.accentText,
-          selection: t.selection,
-          shadow: t.shadow,
-          danger: t.danger,
-        }}
-        spellcheck={settings.spellcheck}
-        dictionaryVersion={dictionaryVersion}
-        onCheckWords={misspelled}
-        onSuggest={suggest}
-        onAddWord={(word) => lumen.dictionary.add(word)}
-        onSave={async (doc) => {
-          await session!.save(doc);
-          if (project) {
-            clearTimeout(wordsTimer.current);
-            wordsTimer.current = setTimeout(() => void lumen.writing.recordWords(project.id), 2500);
-          }
-        }}
-        script={project?.meta.kind === "screenplay"}
-        onRename={(title) => lumen.renamePage(id, title)}
-        onIconPress={async () => setPicking(true)}
-      />
-      )}
+      {editorView}
       <ChoiceSheet title={menuOpen ? (readOnly ? `${pageTitle(page)} · view only` : pageTitle(page)) : undefined} choices={menu()} onClose={() => setMenuOpen(false)} />
       <IconSheet
         visible={picking}
