@@ -6,7 +6,7 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { Keyboard, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { sceneBackdrop, sceneCorner, sceneFloor, sceneLook, sceneOverhead, SCENE_CORNER, SCENE_FLOOR_HEIGHT, SCENE_OVERHEAD_HEIGHT, type SceneId, type SceneLook } from "@lumen/shared/scenes";
+import { dayPart, sceneBackdrop, sceneCorner, sceneFloor, sceneLook, sceneOverhead, SCENE_CORNER, SCENE_FLOOR_HEIGHT, SCENE_OVERHEAD_HEIGHT, type SceneId, type SceneLook } from "@lumen/shared/scenes";
 import { useAmbient } from "./AmbientProvider";
 
 /** The moment as the drawings see it, steady between real changes. */
@@ -14,7 +14,8 @@ export function useSceneLook(): { scene: SceneId | null; look: SceneLook; key: s
   const { sky, theme, settings, celebration } = useAmbient();
   const live = sceneLook(sky, theme, false, { celebration: celebration?.celebration.id ?? null, latitude: settings.location?.lat });
   const daylight = Math.round(live.daylight * 20) / 20;
-  const key = `${live.dark}|${daylight}|${live.snow}|${live.rain}|${live.storm}|${live.accent}|${live.celebration}|${live.season}|${live.month}-${live.day}`;
+  // The part of the day is in it too: the Medieval theme tells a different scene in each.
+  const key = `${dayPart(live)}|${live.dark}|${daylight}|${live.snow}|${live.rain}|${live.storm}|${live.accent}|${live.celebration}|${live.season}|${live.month}-${live.day}`;
   const skyKey = live.sky.join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const look = useMemo(() => ({ ...live, daylight }), [key, skyKey]);
