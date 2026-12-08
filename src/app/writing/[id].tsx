@@ -14,6 +14,7 @@ import { useAmbient } from "../../ambient/AmbientProvider";
 import { Icon } from "../../components/Icon";
 import { ChoiceSheet, NameDialog, type Choice } from "../../components/Sheets";
 import { FONTS, useColors } from "../../theme";
+import { Tap } from "../../components/Tap";
 
 type Row = { node: BinderNode; depth: number; root: boolean };
 
@@ -123,7 +124,7 @@ export default function Binder() {
               </Pressable>
             );
           return (
-            <Pressable
+            <Tap
               onPress={() => (node.folder && !node.words ? setClosed((s) => (s.has(node.id) ? new Set([...s].filter((x) => x !== node.id)) : new Set(s).add(node.id))) : router.push(`/page/${node.id}`))}
               onLongPress={editable ? () => details(node) : undefined}
               android_ripple={{ color: c.hover }}
@@ -145,7 +146,7 @@ export default function Binder() {
               </View>
               {status ? <Text style={[styles.status, { color: c.muted, backgroundColor: c.hover }]}>{status.name}</Text> : null}
               <Text style={{ color: c.faint, fontSize: 12, minWidth: 34, textAlign: "right" }}>{(node.folder ? node.totalWords : node.words).toLocaleString()}</Text>
-            </Pressable>
+            </Tap>
           );
         }}
       />

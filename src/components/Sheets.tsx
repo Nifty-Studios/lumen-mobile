@@ -6,6 +6,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import type { IconName } from "@lumen/shared/icons";
 import { Icon } from "./Icon";
 import { useColors } from "../theme";
+import { Tap } from "./Tap";
 
 export interface Choice {
   label: string;
@@ -26,7 +27,7 @@ export function ChoiceSheet({ title, choices, onClose }: { title: string | undef
           <Text style={[styles.title, { color: c.faint }]}>{title?.toUpperCase()}</Text>
           <ScrollView style={{ maxHeight: 420 }}>
             {choices.map((ch, i) => (
-              <Pressable
+              <Tap
                 key={i}
                 android_ripple={{ color: c.hover }}
                 onPress={() => {
@@ -40,7 +41,7 @@ export function ChoiceSheet({ title, choices, onClose }: { title: string | undef
                   {ch.label}
                 </Text>
                 {ch.checked ? <Icon name="check" size={17} color={c.accent} /> : null}
-              </Pressable>
+              </Tap>
             ))}
           </ScrollView>
         </Pressable>

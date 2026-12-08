@@ -10,6 +10,7 @@ import { lumen } from "../db/lumen";
 import { Icon } from "../components/Icon";
 import { ago, openNotification, useInbox } from "../lib/notifications";
 import { useColors } from "../theme";
+import { Tap } from "../components/Tap";
 
 const ICON: Record<LumenNotification["kind"], IconName> = {
   page_shared: "file-text",
@@ -81,7 +82,7 @@ export default function Inbox() {
         renderItem={({ item: n }) => {
           const pendingRequest = n.kind === "friend_request" && !n.read_at;
           return (
-            <Pressable
+            <Tap
               android_ripple={{ color: c.hover }}
               onPress={() => !pendingRequest && void openNotification(n)}
               style={styles.row}
@@ -105,7 +106,7 @@ export default function Inbox() {
                 ) : null}
               </View>
               {!n.read_at ? <View style={[styles.dot, { backgroundColor: c.accent }]} /> : null}
-            </Pressable>
+            </Tap>
           );
         }}
       />

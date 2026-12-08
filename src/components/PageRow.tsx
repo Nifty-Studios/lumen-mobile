@@ -4,6 +4,7 @@ import { iconColor, resolveIcon } from "@lumen/shared/icons";
 import type { Block } from "@lumen/shared/schema/client";
 import { useColors } from "../theme";
 import { Icon } from "./Icon";
+import { Tap } from "./Tap";
 
 interface Props {
   page: Block;
@@ -20,7 +21,7 @@ export function PageRow({ page, depth = 0, expanded, hasChildren, onPress, onLon
   const c = useColors();
   const icon = resolveIcon(page.format.icon);
   return (
-    <Pressable
+    <Tap
       onPress={onPress}
       onLongPress={onLongPress}
       android_ripple={{ color: c.hover, borderless: false }}
@@ -46,7 +47,7 @@ export function PageRow({ page, depth = 0, expanded, hasChildren, onPress, onLon
           </Text>
         ) : null}
       </View>
-    </Pressable>
+    </Tap>
   );
 }
 

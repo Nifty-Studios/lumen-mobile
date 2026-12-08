@@ -46,6 +46,7 @@ export default function Search() {
       <FlatList
         data={hits}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         keyExtractor={(h) => h.page.id}
         contentContainerStyle={{ paddingHorizontal: 8 }}
         ListEmptyComponent={query ? <Text style={{ color: c.muted, padding: 24, textAlign: "center" }}>Nothing found for “{query}”</Text> : undefined}

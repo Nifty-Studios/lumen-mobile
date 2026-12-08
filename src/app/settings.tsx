@@ -19,11 +19,14 @@ import { weatherIcon } from "../ambient/weatherIcon";
 import { Icon } from "../components/Icon";
 import { pickZip, shareBytes } from "../lib/files";
 import { FONTS, useColors } from "../theme";
+import * as Linking from "expo-linking";
+import { OPEN_SOURCE, PRIVACY_URL, SOURCE_URL, TERMS_URL, WEATHER_CREDIT } from "@lumen/shared";
+import { Tap } from "../components/Tap";
 
 export default function Settings() {
   const c = useColors();
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <ModesSection />
       <Account />
       <People />
@@ -33,8 +36,9 @@ export default function Settings() {
       <Environment />
       <Location />
       <Data />
+      <About />
       <Text style={{ color: c.faint, fontSize: 12, textAlign: "center", marginTop: 18 }}>
-        Lumen {Application.nativeApplicationVersion ?? ""} · {lumen.account.current ? "Syncing" : "Notes stay on this phone"} · Icons by Lucide
+        Lumen {Application.nativeApplicationVersion ?? ""} · {lumen.account.current ? "Syncing" : "Notes stay on this phone"}
       </Text>
     </ScrollView>
   );
@@ -129,6 +133,108 @@ function Account() {
       <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18, marginTop: 8 }}>
         Your notes stay on this phone. They just stop syncing.
       </Text>
+      <DeleteAccount />
+    </Section>
+  );
+}
+
+/** Deleting the account for good (the stores require it in the app). The password confirms it. */
+function DeleteAccount() {
+  const c = useColors();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [keepNotes, setKeepNotes] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const remove = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await lumen.deleteAccount(password, { keepNotes });
+      setBusy(false);
+      setOpen(false);
+      setPassword("");
+      router.replace("/");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+
+  if (!open)
+    return (
+      <Pressable onPress={() => setOpen(true)} style={[styles.button, { backgroundColor: c.hover, marginTop: 22 }]}>
+        <Icon name="trash" size={17} color={c.tokens.danger} />
+        <Text style={{ color: c.tokens.danger, fontSize: 15 }}>Delete account</Text>
+      </Pressable>
+    );
+  return (
+    <View style={{ backgroundColor: c.hover, borderRadius: 18, padding: 16, marginTop: 22 }}>
+      <Text style={{ color: c.tokens.danger, fontSize: 16, fontWeight: "600" }}>Delete your account</Text>
+      <Text style={{ color: c.muted, fontSize: 13, lineHeight: 19, marginTop: 6 }}>
+        This deletes your account and everything Lumen&apos;s server keeps for it: every workspace you own with its pages and files, your sessions and AI links, friends,
+        notifications and dictionary. People you share with lose access to your workspaces. It can&apos;t be undone. To keep a copy, use Backup first.
+      </Text>
+      <TextInput
+        value={password}
+        onChangeText={setPassword}
+        placeholder="Your password"
+        placeholderTextColor={c.faint}
+        secureTextEntry
+        autoComplete="current-password"
+        textContentType="password"
+        style={{ color: c.text, backgroundColor: c.surface, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, marginTop: 14 }}
+      />
+      <View style={styles.toggleRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.text, fontSize: 14.5 }}>Keep the notes on this phone</Text>
+          <Text style={{ color: c.muted, fontSize: 12.5 }}>{keepNotes ? "They stay here, on this phone only." : "This phone starts fresh too."}</Text>
+        </View>
+        <Switch value={keepNotes} onValueChange={setKeepNotes} trackColor={{ true: c.accent }} />
+      </View>
+      {error ? <Text style={{ color: c.tokens.danger, fontSize: 13, marginTop: 10 }}>{error}</Text> : null}
+      <Pressable
+        disabled={busy || !password}
+        onPress={remove}
+        style={({ pressed }) => [styles.button, { backgroundColor: c.tokens.danger, marginTop: 16, opacity: busy || !password ? 0.5 : pressed ? 0.8 : 1 }]}
+      >
+        {busy ? <ActivityIndicator color="#fff" /> : <Icon name="trash" size={17} color="#fff" />}
+        <Text style={{ color: "#fff", fontSize: 15, fontWeight: "600" }}>{busy ? "Deleting…" : "Delete my account"}</Text>
+      </Pressable>
+      <Pressable disabled={busy} onPress={() => (setOpen(false), setPassword(""), setError(undefined))} style={[styles.button, { marginTop: 4 }]}>
+        <Text style={{ color: c.muted, fontSize: 14.5 }}>Cancel</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Privacy, terms, and the open-source work Lumen is built on. */
+function About() {
+  const c = useColors();
+  const link = (label: string, url: string, icon: IconName) => (
+    <Pressable key={label} onPress={() => void Linking.openURL(url)} style={({ pressed }) => [styles.card, { backgroundColor: c.hover, marginTop: 8, opacity: pressed ? 0.7 : 1 }]}>
+      <Icon name={icon} size={17} color={c.muted} />
+      <Text style={{ color: c.text, fontSize: 15, flex: 1 }}>{label}</Text>
+      <Icon name="external-link" size={15} color={c.faint} />
+    </Pressable>
+  );
+  return (
+    <Section title="About" note="Lumen is built on open-source work. Thank you to everyone behind it.">
+      {link("Privacy policy", PRIVACY_URL, "shield")}
+      {link("Terms of use", TERMS_URL, "file-text")}
+      {link("Lumen's source", SOURCE_URL, "code-xml")}
+      <View style={{ marginTop: 14 }}>
+        {OPEN_SOURCE.filter((n) => n.on !== "desktop").map((n) => (
+          <Pressable key={n.name} onPress={() => void Linking.openURL(n.url)} style={{ flexDirection: "row", paddingVertical: 6, gap: 12 }}>
+            <Text style={{ color: c.muted, fontSize: 13, flex: 1 }} numberOfLines={1}>{n.name}</Text>
+            <Text style={{ color: c.faint, fontSize: 12.5 }}>{n.license}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Pressable onPress={() => void Linking.openURL(WEATHER_CREDIT.url)} style={{ marginTop: 10 }}>
+        <Text style={{ color: c.faint, fontSize: 12 }}>{WEATHER_CREDIT.text}</Text>
+      </Pressable>
     </Section>
   );
 }
@@ -140,7 +246,7 @@ function People() {
   const [words, setWords] = useState(lumen.dictionary.words().length);
   useEffect(() => lumen.dictionary.onChange((w) => setWords(w.length)), []);
   const link = (icon: IconName, label: string, note: string, onPress: () => void) => (
-    <Pressable onPress={onPress} android_ripple={{ color: c.hover }} style={[styles.card, { backgroundColor: c.hover, marginBottom: 10 }]}>
+    <Tap onPress={onPress} android_ripple={{ color: c.hover }} style={[styles.card, { backgroundColor: c.hover, marginBottom: 10 }]}>
       <View style={[styles.tile, { backgroundColor: c.accentSoft }]}>
         <Icon name={icon} size={20} color={c.accent} />
       </View>
@@ -149,7 +255,7 @@ function People() {
         <Text style={{ color: c.muted, fontSize: 12.5 }}>{note}</Text>
       </View>
       <Icon name="chevron-right" size={18} color={c.faint} />
-    </Pressable>
+    </Tap>
   );
   return (
     <View style={{ marginBottom: 26 }}>

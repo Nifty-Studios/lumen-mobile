@@ -10,6 +10,7 @@ import { useAmbient } from "../ambient/AmbientProvider";
 import { useColors } from "../theme";
 import { formatHm } from "./Sticker";
 import { Icon } from "./Icon";
+import { Tap } from "./Tap";
 
 export function Tick({ task, toggle }: { task: Pick<Task, "id" | "done" | "priority" | "editable">; toggle?: () => Promise<unknown> }) {
   const c = useColors();
@@ -49,7 +50,7 @@ export function TaskRow({ task, onPress, listName, showDue = true, depth = 0, st
   if (steps?.total) meta.push({ icon: "list-checks", text: `${steps.done}/${steps.total}` });
   if (listName) meta.push({ icon: "list", text: listName });
   return (
-    <Pressable onPress={onPress} android_ripple={{ color: c.hover }} style={[styles.row, { paddingLeft: 14 + depth * 28 }]}>
+    <Tap onPress={onPress} android_ripple={{ color: c.hover }} style={[styles.row, { paddingLeft: 14 + depth * 28 }]}>
       <View style={{ paddingTop: 1 }}>
         <Tick task={task} />
       </View>
@@ -71,7 +72,7 @@ export function TaskRow({ task, onPress, listName, showDue = true, depth = 0, st
           </View>
         ) : null}
       </View>
-    </Pressable>
+    </Tap>
   );
 }
 

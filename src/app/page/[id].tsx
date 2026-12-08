@@ -84,7 +84,14 @@ export default function PageScreen() {
       !initial || pdf ? null : (
         <PageEditor
           ref={editor}
-          dom={{ style: { flex: 1, backgroundColor: "transparent" }, containerStyle: { flex: 1, marginTop: glass ? headerHeight : 0, backgroundColor: "transparent" } }}
+          dom={{
+            style: { flex: 1, backgroundColor: "transparent" },
+            containerStyle: { flex: 1, marginTop: glass ? headerHeight : 0, backgroundColor: "transparent" },
+            // iPhone: no prev/next bar over the keyboard (the editor has its own toolbar), and the
+            // editor may raise the keyboard when it focuses itself (a new page, Enter on the title).
+            hideKeyboardAccessoryView: true,
+            keyboardDisplayRequiresUserAction: false,
+          }}
           title={initial.title}
           icon={icon ? { name: icon.name, ...(iconTint ? { color: iconTint } : {}) } : null}
           initialContent={initial.content}

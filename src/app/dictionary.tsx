@@ -30,7 +30,7 @@ export default function Dictionary() {
   const input = [styles.input, { backgroundColor: c.hover, color: c.text }];
 
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20, marginBottom: 14 }}>
         Words the spellchecker accepts, such as names, places and words you made up, each with a meaning if you like. Tap an underlined word in a page to add it.
       </Text>

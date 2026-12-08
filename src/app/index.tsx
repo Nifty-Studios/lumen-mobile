@@ -28,6 +28,7 @@ import { addDays, today as todayYmd } from "@lumen/shared/calendar";
 import { StickerBadge, formatHm } from "../components/Sticker";
 import { BirthdayPrompt } from "../components/Birthday";
 import { useCalendarVersion } from "./calendar";
+import { Tap } from "../components/Tap";
 
 interface Row {
   node: PageNode;
@@ -584,10 +585,10 @@ export default function Home() {
           )}
           ListEmptyComponent={tree && modes.notes ? <Text style={{ color: c.muted, padding: 24, textAlign: "center" }}>No pages yet. Tap + to start one.</Text> : undefined}
           ListFooterComponent={
-            !modes.notes ? undefined : <Pressable onPress={() => router.push("/trash")} android_ripple={{ color: c.hover }} style={styles.trash}>
+            !modes.notes ? undefined : <Tap onPress={() => router.push("/trash")} android_ripple={{ color: c.hover }} style={styles.trash}>
               <Icon name="trash" size={18} color={c.muted} />
               <Text style={{ color: c.muted, fontSize: 15 }}>Trash{trashCount ? ` · ${trashCount}` : ""}</Text>
-            </Pressable>
+            </Tap>
           }
         />
       </View>

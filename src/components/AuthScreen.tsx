@@ -2,9 +2,10 @@
 // this phone only); opened later from Settings or the home card, it has a close button.
 
 import { useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { MIN_PASSWORD } from "@lumen/shared";
+import { MIN_PASSWORD, PRIVACY_URL, TERMS_URL } from "@lumen/shared";
+import * as Linking from "expo-linking";
 import { AccountError, AccountSwitchError } from "@lumen/shared/client";
 import { lumen } from "../db/lumen";
 import { SkyCard } from "../ambient/SkyCard";
@@ -50,7 +51,7 @@ export function AuthScreen({ onDone, onLater, onClose }: { onDone: () => void; o
       <View style={StyleSheet.absoluteFill}>
         <SkyCard height={height + insets.top} bodyTop={insets.top + 90} />
       </View>
-      <KeyboardAvoidingView behavior="height" style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[styles.center, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
           <View style={[styles.card, { backgroundColor: c.tokens.glass }]}>
             {onClose ? (
@@ -129,6 +130,19 @@ export function AuthScreen({ onDone, onLater, onClose }: { onDone: () => void; o
             <Pressable onPress={() => submit()} disabled={busy} style={({ pressed }) => [styles.primary, { backgroundColor: c.accent, opacity: pressed || busy ? 0.75 : 1 }]}>
               {busy ? <ActivityIndicator color={c.accentText} /> : <Text style={{ color: c.accentText, fontSize: 15, fontWeight: "600" }}>{mode === "signup" ? "Create account" : "Log in"}</Text>}
             </Pressable>
+            {mode === "signup" ? (
+              <Text style={{ color: c.faint, fontSize: 12, lineHeight: 18, textAlign: "center", marginTop: 12 }}>
+                By creating an account you agree to the{" "}
+                <Text style={{ color: c.muted, textDecorationLine: "underline" }} onPress={() => void Linking.openURL(TERMS_URL)}>
+                  terms
+                </Text>{" "}
+                and the{" "}
+                <Text style={{ color: c.muted, textDecorationLine: "underline" }} onPress={() => void Linking.openURL(PRIVACY_URL)}>
+                  privacy policy
+                </Text>
+                .
+              </Text>
+            ) : null}
             {onLater ? (
               <Pressable onPress={onLater} style={styles.later}>
                 <Text style={{ color: c.muted, fontSize: 13.5 }}>Later · keep my notes on this phone for now</Text>

@@ -11,6 +11,7 @@ import { useLive } from "../../data/hooks";
 import { Icon } from "../../components/Icon";
 import { ChoiceSheet, NameDialog } from "../../components/Sheets";
 import { FONTS, useColors } from "../../theme";
+import { Tap } from "../../components/Tap";
 
 export default function WritingHome() {
   const c = useColors();
@@ -34,7 +35,7 @@ export default function WritingHome() {
           </Pressable>
         }
         renderItem={({ item: { p, g } }) => (
-          <Pressable onPress={() => router.push(`/writing/${p.id}`)} android_ripple={{ color: c.active }} style={[styles.card, { backgroundColor: c.hover }]}>
+          <Tap onPress={() => router.push(`/writing/${p.id}`)} android_ripple={{ color: c.active }} style={[styles.card, { backgroundColor: c.hover }]}>
             <View style={[styles.spine, { backgroundColor: c.accent }]} />
             <View style={[styles.icon, { backgroundColor: c.accentSoft }]}>
               <Icon name={(p.icon as IconName) ?? "book-open"} size={20} color={c.accent} />
@@ -50,7 +51,7 @@ export default function WritingHome() {
               </Text>
             </View>
             <Icon name="chevron-right" size={18} color={c.faint} />
-          </Pressable>
+          </Tap>
         )}
         ListEmptyComponent={
           data ? (

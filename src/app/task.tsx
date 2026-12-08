@@ -59,7 +59,7 @@ export default function TaskScreen() {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 18, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 18, paddingBottom: 60 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={{ flexDirection: "row", gap: 14, alignItems: "flex-start" }}>
         <View style={{ paddingTop: 8 }}>
           <Tick task={task} />

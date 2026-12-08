@@ -51,7 +51,7 @@ export default function Friends() {
   ];
 
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Text style={{ color: c.muted, fontSize: 14, lineHeight: 20, marginBottom: 14 }}>Friends show up first when you share, so sharing takes one tap.</Text>
       <TextInput
         style={[styles.input, { backgroundColor: c.hover, color: c.text }]}

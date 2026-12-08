@@ -128,6 +128,7 @@ export default function Tasks() {
         keyExtractor={(r) => r.key}
         contentContainerStyle={{ paddingHorizontal: 6, paddingBottom: 60 }}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         renderItem={({ item }) =>
           item.kind === "head" ? (
             <Text style={[styles.head, { color: item.danger ? c.danger : c.faint }]}>{item.label.toUpperCase()}</Text>

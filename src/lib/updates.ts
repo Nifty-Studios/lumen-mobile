@@ -2,9 +2,13 @@
 // the download bucket. A newer version shows a banner; "Download" fetches the APK, and
 // "Install" opens Android's own installer for it (Android always asks the person to confirm,
 // and the first time to allow installs from Lumen).
+//
+// Only in the APK from Lumen's download page. Store builds (Google Play, the App Store; see
+// app.config.ts) are updated by the store, which also forbids an app updating itself.
 
 import { useEffect, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
+import Constants from "expo-constants";
 import * as Application from "expo-application";
 import { File, Paths } from "expo-file-system";
 import { getContentUriAsync } from "expo-file-system/legacy";
@@ -22,6 +26,9 @@ export type UpdateState =
   | { phase: "ready"; version: string }
   /** `installFailed`: Android refused the APK (not a download problem). */
   | { phase: "error"; version: string; installFailed?: boolean };
+
+/** This build updates itself: the Android APK from the download page, not a store build. */
+export const selfUpdating = Platform.OS === "android" && Constants.expoConfig?.extra?.distribution !== "store";
 
 let state: UpdateState = { phase: "idle" };
 let release: { version: string; versioned: string; bytes?: number } | null = null;
@@ -64,7 +71,7 @@ function completeApk(version: string, bytes: number | undefined) {
 }
 
 async function checkNow() {
-  if (__DEV__ || state.phase !== "idle" || Date.now() - lastCheck < CHECK_EVERY) return;
+  if (__DEV__ || !selfUpdating || state.phase !== "idle" || Date.now() - lastCheck < CHECK_EVERY) return;
   lastCheck = Date.now();
   try {
     const manifest = await fetch(`${BASE}/manifest.json`, { cache: "no-store" }).then((r) => r.json());
@@ -115,7 +122,7 @@ export const updates = {
     }
   },
   async install() {
-    if (state.phase !== "ready") return;
+    if (!selfUpdating || state.phase !== "ready") return;
     const version = state.version;
     const apk = completeApk(version, release?.bytes);
     if (!apk) return set({ phase: "available", version });

@@ -55,7 +55,8 @@
     "start": "expo start",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
-    "editor-assets": "node scripts/editor-assets.mjs"
+    "editor-assets": "node scripts/editor-assets.mjs",
+    "eas-build-pre-install": "node scripts/eas-shared.mjs"
   },
   "private": true
 }

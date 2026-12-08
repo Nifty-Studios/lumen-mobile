@@ -12,6 +12,7 @@ import { useAmbient } from "../ambient/AmbientProvider";
 import { Icon } from "../components/Icon";
 import { StickerBadge, formatHm } from "../components/Sticker";
 import { FONTS, useColors } from "../theme";
+import { Tap } from "../components/Tap";
 
 function weekStart(): number {
   try {
@@ -88,7 +89,7 @@ export default function CalendarScreen() {
   const weekdays = Array.from({ length: 7 }, (_, i) => parseYmd(addDays(gridStart, i)).toLocaleDateString(undefined, { weekday: "narrow" }));
 
   const row = (o: Occurrence, showDate = false) => (
-    <Pressable key={o.event.id + o.date} android_ripple={{ color: c.hover }} onPress={() =>
+    <Tap key={o.event.id + o.date} android_ripple={{ color: c.hover }} onPress={() =>
         o.event.id.startsWith("task:") ? router.push({ pathname: "/task", params: { id: o.event.id.slice(5) } }) : router.push({ pathname: "/event", params: { id: o.event.id, date: o.date } })
       } style={styles.agenda}>
       <StickerBadge sticker={o.event.sticker} size={34} />
@@ -101,7 +102,7 @@ export default function CalendarScreen() {
         </Text>
       </View>
       {o.event.celebrate ? <Icon name="sparkles" size={16} color={c.accent} /> : null}
-    </Pressable>
+    </Tap>
   );
 
   return (

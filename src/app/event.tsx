@@ -26,6 +26,7 @@ import { Icon } from "../components/Icon";
 import { ChoiceSheet, NameDialog, type Choice } from "../components/Sheets";
 import { StickerBadge, formatHm } from "../components/Sticker";
 import { FONTS, useColors } from "../theme";
+import { Tap } from "../components/Tap";
 
 type Draft = Omit<CalendarEvent, "id" | "spaceId">;
 
@@ -151,7 +152,7 @@ export default function EventScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <StickerBadge sticker={draft.sticker} size={46} />
           <TextInput
@@ -334,13 +335,13 @@ function Group({ children }: { children: ReactNode }) {
 function Row({ icon, label, value, onPress }: { icon: Parameters<typeof Icon>[0]["name"]; label: string; value: string; onPress?: (() => void) | undefined }) {
   const c = useColors();
   return (
-    <Pressable disabled={!onPress} onPress={onPress} android_ripple={{ color: c.active }} style={styles.row}>
+    <Tap disabled={!onPress} onPress={onPress} android_ripple={{ color: c.active }} style={styles.row}>
       <Icon name={icon} size={18} color={c.muted} />
       <Text style={{ color: c.text, fontSize: 15.5 }}>{label}</Text>
       <Text style={{ color: onPress ? c.accent : c.muted, fontSize: 15, flex: 1, textAlign: "right" }} numberOfLines={1}>
         {value}
       </Text>
-    </Pressable>
+    </Tap>
   );
 }
 

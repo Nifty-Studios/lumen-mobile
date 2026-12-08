@@ -13,6 +13,7 @@ import { ChoiceSheet } from "../../components/Sheets";
 import type { IconName } from "@lumen/shared/icons";
 import { useFriends } from "../../lib/friends";
 import { FONTS, useColors } from "../../theme";
+import { Tap } from "../../components/Tap";
 
 type Tab = "page" | "workspace";
 const ROLE_LABEL: Record<Role, string> = { owner: "Owner", editor: "Can edit", viewer: "Can view" };
@@ -98,7 +99,7 @@ export default function Share() {
     );
 
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Text style={{ color: c.muted, fontSize: 14, marginBottom: 14 }} numberOfLines={2}>
         {tab === "page" ? `“${pageTitle(page)}” and the pages inside it` : `Everything in ${space?.space.name ?? "this workspace"}`}
       </Text>
@@ -181,7 +182,7 @@ export default function Share() {
       {people?.map((p) => {
         const me = p.email === user.email;
         return (
-          <Pressable key={p.email} disabled={!canManage || me} onPress={() => setPerson(p)} android_ripple={{ color: c.hover }} style={styles.person}>
+          <Tap key={p.email} disabled={!canManage || me} onPress={() => setPerson(p)} android_ripple={{ color: c.hover }} style={styles.person}>
             <View style={[styles.avatar, { backgroundColor: c.accentSoft }]}>
               <Text style={{ color: c.accent, fontWeight: "600" }}>{(p.name ?? p.email)[0]!.toUpperCase()}</Text>
             </View>
@@ -196,7 +197,7 @@ export default function Share() {
             </View>
             <Text style={{ color: c.muted, fontSize: 13 }}>{ROLE_LABEL[p.role]}</Text>
             {canManage && !me ? <Icon name="chevron-down" size={15} color={c.faint} /> : null}
-          </Pressable>
+          </Tap>
         );
       })}
       <ChoiceSheet
