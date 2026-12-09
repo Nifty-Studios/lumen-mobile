@@ -1,0 +1,94 @@
+/* The phone's stage (SceneStage.tsx): the card at the top of the home screen, laid out like the
+   desktop's page sheet. scene.css (copied from the desktop) moves the parts and plays the stories;
+   this places the drawings. The home sheet comes up over the bottom (--foot) of the card, so the
+   street stands on its top edge. */
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+body {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* Its own stacking context: the view and the backdrop at -2, a story's far flight at -1 (under
+   the tower), the drawings, the near flight (6), the weather (14), the bursts (40). */
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* The view through the page (the Cyberpunk city), a pixel to a pixel, 12 px past the right edge. */
+.stage-view {
+  position: absolute;
+  left: 0;
+  bottom: var(--foot);
+  z-index: -2;
+}
+/* The far silhouettes (the Medieval hills), over the native sky. */
+.stage-backdrop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: var(--foot);
+  z-index: -2;
+}
+/* Behind the clock and the date the city is busy: a tint of the sky keeps them easy to read. */
+.stage-veil {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, var(--veil) 0, var(--veil) 28%, transparent 72%),
+    linear-gradient(180deg, var(--veil) 0, transparent 30%);
+  opacity: 0.85;
+}
+/* Under the street, where the sheet's rounded corners leave the card showing. */
+.stage-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--foot);
+  z-index: -2;
+  background: var(--ground, transparent);
+}
+
+/* The tower (the desktop's sidebar), standing at the left on the street. */
+.stage-panel {
+  position: absolute;
+  left: 0;
+  bottom: var(--foot);
+}
+
+/* The page's share: the rail at the right edge and the ground along the bottom, both on the street. */
+.stage .scene-page {
+  inset: 0 0 var(--foot) 0;
+  overflow: visible;
+  border-radius: 0;
+}
+.stage .scene-rail {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  mask: none;
+}
+.stage .scene-floor {
+  mask: none;
+}
+.stage .scene-weather {
+  position: absolute;
+}

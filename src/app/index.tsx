@@ -19,6 +19,8 @@ import { PageRow } from "../components/PageRow";
 import { Icon } from "../components/Icon";
 import { ChoiceSheet, NameDialog, type Choice } from "../components/Sheets";
 import { SkyCard } from "../ambient/SkyCard";
+import { sceneStaged } from "../ambient/SceneLayer";
+import { sceneHasView } from "@lumen/shared/scenes";
 import { weatherIcon } from "../ambient/weatherIcon";
 import { useAmbient } from "../ambient/AmbientProvider";
 import { FONTS, useColors } from "../theme";
@@ -48,6 +50,9 @@ const flatten = (nodes: PageNode[], toggled: Set<string>, editable: boolean, dep
   ]);
 
 /** A PDF from the phone becomes a page that holds it (marked up on a computer, read anywhere). */
+/** How far the home sheet comes up over the sky card. */
+const SHEET_OVERLAP = 26;
+
 async function openPdf() {
   const file = await pickPdf();
   const space = await lumen.getSpace();
@@ -123,11 +128,18 @@ function SkyHeader({ onNew }: { onNew: () => void }) {
   const line = sky.live ? [sky.label, temp].filter(Boolean).join(" · ") : (moodOf(settings)?.name ?? "Custom sky");
   const sub = sky.live ? (settings.location?.label ?? "Live sky") : "Mood";
 
+  // A story theme plays live on a taller card (StageLayer), round the clock: the Medieval tower's
+  // window goes between the buttons and the greeting, so the clock moves down for it.
+  const staged = sceneStaged(settings.scene);
+  const tower = staged && !sceneHasView(settings.scene);
+
   return (
-    <SkyCard height={insets.top + 250} bodyTop={insets.top + 112}>
-      <View style={[styles.topRow, { paddingTop: insets.top + 6 }]}>
-        <Text style={[styles.brand, { color: ink }]}>Lumen</Text>
-        <View style={{ flexDirection: "row", gap: 8 }}>
+    <SkyCard height={insets.top + (staged ? 320 : 250)} bodyTop={insets.top + 112} stage={{ foot: SHEET_OVERLAP, top: insets.top + 50 }}>
+      <View style={[styles.topRow, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
+        <Text style={[styles.brand, { color: ink }]} pointerEvents="none">
+          Lumen
+        </Text>
+        <View style={{ flexDirection: "row", gap: 8 }} pointerEvents="box-none">
           <RoundButton icon="search" ink={ink} onPress={() => router.push("/search")} label="Search" />
           <RoundButton icon="calendar-days" ink={ink} onPress={() => router.push("/calendar")} label="Calendar" />
           {lumen.account.current ? <InboxButton ink={ink} /> : null}
@@ -135,21 +147,24 @@ function SkyHeader({ onNew }: { onNew: () => void }) {
           <RoundButton icon="settings" ink={ink} onPress={() => router.push("/settings")} label="Settings" />
         </View>
       </View>
-      <View style={styles.clock}>
-        <Text style={[styles.greeting, { color: ink, opacity: 0.75 }]}>{greeting(now.getHours()).toUpperCase()}</Text>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
-          <Text style={[styles.time, { color: ink }]}>{time}</Text>
-          {period ? <Text style={[styles.period, { color: ink, opacity: 0.7 }]}>{period}</Text> : null}
-        </View>
-        <Text style={{ color: ink, opacity: 0.75, fontSize: 14 }}>{now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</Text>
-        {celebration ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
-            <Icon name={celebration.celebration.icon} size={15} color={ink} />
-            <Text style={{ color: ink, fontSize: 14.5, fontWeight: "700" }} numberOfLines={1}>
-              {celebration.greeting}
-            </Text>
+      <View style={[styles.clock, staged && { paddingTop: tower ? 52 : 24 }]} pointerEvents="box-none">
+        {/* The words take no taps: under them, a story theme's characters do. */}
+        <View pointerEvents="none">
+          <Text style={[styles.greeting, { color: ink, opacity: 0.75 }]}>{greeting(now.getHours()).toUpperCase()}</Text>
+          <View style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+            <Text style={[styles.time, { color: ink }]}>{time}</Text>
+            {period ? <Text style={[styles.period, { color: ink, opacity: 0.7 }]}>{period}</Text> : null}
           </View>
-        ) : null}
+          <Text style={{ color: ink, opacity: 0.75, fontSize: 14 }}>{now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</Text>
+          {celebration ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
+              <Icon name={celebration.celebration.icon} size={15} color={ink} />
+              <Text style={{ color: ink, fontSize: 14.5, fontWeight: "700" }} numberOfLines={1}>
+                {celebration.greeting}
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <Pressable onPress={() => router.push("/settings")} style={[styles.weather, { backgroundColor: "rgba(0,0,0,0.16)" }]}>
           <Icon name={weatherIcon(sky.precip, sky.storm, sky.fog, sky.clouds, sky.daylight > 0.4)} size={17} color="#fff" />
           <Text numberOfLines={1} style={{ color: "#fff", fontSize: 13.5 }}>
@@ -354,7 +369,7 @@ function WhatsNewCard() {
   const [open, setOpen] = useState(false);
   const version = Application.nativeApplicationVersion ?? "";
   useEffect(() => {
-    if (version) lumen.whatsNew(version).then(setNote, () => {});
+    if (version) lumen.whatsNew(version, "phone").then(setNote, () => {});
   }, [version]);
   if (!note) return null;
   return (
@@ -611,7 +626,7 @@ const styles = StyleSheet.create({
   time: { fontFamily: FONTS.serifLight, fontSize: 62, lineHeight: 70, letterSpacing: -1 },
   period: { fontFamily: FONTS.serifLight, fontSize: 20 },
   weather: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", marginTop: 12, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 14, maxWidth: "100%" },
-  sheet: { flex: 1, marginTop: -26, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden", elevation: 12 },
+  sheet: { flex: 1, marginTop: -SHEET_OVERLAP, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden", elevation: 12 },
   section: { fontSize: 11, letterSpacing: 1.5, fontWeight: "600", paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6 },
   spaceRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingTop: 6 },
   card: { borderRadius: 18, padding: 14, marginHorizontal: 4, marginBottom: 8 },

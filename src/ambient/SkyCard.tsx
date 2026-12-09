@@ -8,8 +8,10 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Circle, Defs, Ellipse, G, Path, RadialGradient, Stop } from "react-native-svg";
 import { moonLitPath, type Motion } from "@lumen/shared/ambient";
 import { useAmbient } from "./AmbientProvider";
+import { sceneHasView, sceneHasWeather } from "@lumen/shared/scenes";
 import { CelebrationLayer } from "./CelebrationLayer";
-import { SceneBackdropLayer, SceneFrontLayer } from "./SceneLayer";
+import { SceneBackdropLayer, SceneFrontLayer, sceneStaged } from "./SceneLayer";
+import { StageLayer } from "./StageLayer";
 
 function rng(seed: number) {
   return () => {
@@ -42,29 +44,40 @@ function phased(t: Animated.Value, phase: number, from: number, to: number) {
   return t.interpolate({ inputRange: [0, 1 - p, 1 - p + 0.0001, 1], outputRange: [at(p), to, from, at(p)] });
 }
 
-/** `bodyTop` is where the sun and moon sit: below the screen's top controls, beside the clock. */
-export function SkyCard({ height, bodyTop, children }: { height: number; bodyTop: number; children?: ReactNode }) {
+/**
+ * `bodyTop` is where the sun and moon sit: below the screen's top controls, beside the clock.
+ * With `stage` (the home card), a story theme plays live (`StageLayer`): `stage.foot` is how far
+ * the home sheet comes up over the card, `stage.top` where its buttons end.
+ */
+export function SkyCard({ height, bodyTop, stage, children }: { height: number; bodyTop: number; stage?: { foot: number; top: number }; children?: ReactNode }) {
   const { sky, theme, settings, celebration } = useAmbient();
   const [width, setWidth] = useState(0);
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
   const motion = settings.motion;
+  const live = !!stage && sceneStaged(settings.scene);
+  // A theme with a view (the Cyberpunk city) covers the whole sky; one with its own weather
+  // draws its own rain and snow.
+  const covered = live && sceneHasView(settings.scene);
+  const ownWeather = live && sceneHasWeather(settings.scene);
 
   return (
     <View style={{ height, overflow: "hidden" }} onLayout={onLayout}>
       <LinearGradient colors={[theme.skyTop, theme.skyMid, theme.skyBottom]} locations={[0, 0.6, 1]} style={StyleSheet.absoluteFill} />
       {width > 0 && (
         <>
-          {sky.stars > 0.05 && <Stars width={width} height={height} opacity={sky.stars} motion={motion} />}
-          {sky.moon.visible > 0.05 && <Moon x={width - 78} y={bodyTop} phase={sky.moon.phase} opacity={sky.moon.visible * (1 - sky.sun.dim * 0.85)} />}
-          {sky.sun.visible > 0.05 && <Sun x={width - 80} y={bodyTop + (1 - Math.min(1, Math.max(0, sky.altitude / 60))) * 30} color={sky.sun.color} opacity={sky.sun.visible * (theme.dark ? 0.8 : 1)} dim={sky.sun.dim} motion={motion} />}
-          <Clouds width={width} height={height} cover={sky.clouds} wind={sky.wind} light={sky.cloudLight} shade={sky.cloudShade} motion={motion} />
-          <SceneBackdropLayer width={width} height={height} />
+          {!covered && sky.stars > 0.05 && <Stars width={width} height={height} opacity={sky.stars} motion={motion} />}
+          {!covered && sky.moon.visible > 0.05 && <Moon x={width - 78} y={bodyTop} phase={sky.moon.phase} opacity={sky.moon.visible * (1 - sky.sun.dim * 0.85)} />}
+          {!covered && sky.sun.visible > 0.05 && <Sun x={width - 80} y={bodyTop + (1 - Math.min(1, Math.max(0, sky.altitude / 60))) * 30} color={sky.sun.color} opacity={sky.sun.visible * (theme.dark ? 0.8 : 1)} dim={sky.sun.dim} motion={motion} />}
+          {!covered && <Clouds width={width} height={height} cover={sky.clouds} wind={sky.wind} light={sky.cloudLight} shade={sky.cloudShade} motion={motion} />}
+          {live ? <StageLayer foot={stage.foot} top={stage.top} /> : <SceneBackdropLayer width={width} height={height} />}
           {celebration && <CelebrationLayer celebration={celebration.celebration} width={width} height={height} motion={motion} />}
-          {sky.precip !== "none" && <Precip width={width} height={height} snow={sky.precip === "snow"} intensity={sky.intensity} wind={sky.wind} motion={motion} />}
-          <SceneFrontLayer width={width} />
+          {!ownWeather && sky.precip !== "none" && <Precip width={width} height={height} snow={sky.precip === "snow"} intensity={sky.intensity} wind={sky.wind} motion={motion} />}
+          {!live && <SceneFrontLayer width={width} />}
         </>
       )}
-      <View style={StyleSheet.absoluteFill}>{children}</View>
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+        {children}
+      </View>
     </View>
   );
 }

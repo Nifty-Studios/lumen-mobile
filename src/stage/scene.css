@@ -1,0 +1,1213 @@
+/* Copied from desktop/src/ambient/Scene.css: the moving parts and the stories. Keep the two in
+   step (the desktop copy is the original; stage.css adds what the phone needs). */
+
+/* Themes: the drawn decor around the sky. The art comes from @lumen/shared/scenes; this file
+   places it and moves the parts marked with lm-* classes. */
+
+.scene {
+  pointer-events: none;
+  user-select: none;
+  animation: scene-in 900ms ease-out;
+}
+/* Moving parts are lifted onto compositor layers (sprites.ts); while it measures them they stand still. */
+.scene.lm-measuring * {
+  animation: none !important;
+}
+.scene svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+@keyframes scene-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.scene-backdrop {
+  position: absolute;
+  inset: 0;
+}
+
+.scene-overhead {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 15;
+  overflow: hidden;
+  width: 100%;
+  animation-name: scene-drop;
+}
+.scene-overhead svg {
+  width: auto;
+  height: 100%;
+}
+@keyframes scene-drop {
+  from {
+    opacity: 0;
+    translate: 0 -14px;
+  }
+}
+
+/* Sits on the sidebar's floor, below the page list (it never covers a page's name). */
+.scene-corner {
+  flex: none;
+  width: 100%;
+  margin-top: -4px;
+  mask: linear-gradient(180deg, transparent 0, #000 14%);
+}
+/* The page list comes first: the vignette steps aside in a short window, and in a
+   medium one while a card (what's new, an update, sign-in) sits below it. */
+@media (max-height: 700px) {
+  .scene-corner {
+    display: none;
+  }
+}
+@media (max-height: 920px) {
+  .scene-corner:has(+ .bg-accent-soft) {
+    display: none;
+  }
+}
+/* A theme that fills the whole sidebar (the Medieval tower): behind the sidebar's words (the
+   sidebar's glass is a stacking context), leaving room at its foot for its ground. */
+.scene-panel {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.scene-panel > .scene {
+  position: absolute;
+  inset: 0;
+}
+.scene-panel-foot {
+  flex: none;
+  height: 96px;
+}
+@media (max-height: 700px) {
+  .scene-panel-foot {
+    display: none;
+  }
+}
+@media (max-height: 920px) {
+  .scene-panel-foot:has(+ .bg-accent-soft) {
+    display: none;
+  }
+}
+/* A theme's own rain and snow, over the whole window: over the glass and the words, under the
+   bunting (z 15), dialogs and menus. Drawn at the window's size, so its pixels stay whole. */
+.scene-weather {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 14;
+}
+
+.scene-preview {
+  position: absolute;
+  inset: 6px 0 0 0;
+  animation: none;
+}
+
+/* ---- moving parts ---- */
+
+.scene [class^="lm-"] {
+  transform-box: view-box;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+.lm-sway {
+  animation-name: lm-sway;
+  animation-duration: 8s;
+  animation-direction: alternate;
+}
+@keyframes lm-sway {
+  from {
+    rotate: -2.4deg;
+  }
+  to {
+    rotate: 2.4deg;
+  }
+}
+.lm-rustle {
+  animation-name: lm-rustle;
+  animation-duration: 6s;
+  animation-direction: alternate;
+}
+@keyframes lm-rustle {
+  from {
+    rotate: -1.6deg;
+  }
+  to {
+    rotate: 1.8deg;
+  }
+}
+.lm-twinkle {
+  animation-name: lm-twinkle;
+  animation-duration: 4s;
+  animation-direction: alternate;
+}
+@keyframes lm-twinkle {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.scene .lm-steam {
+  animation-name: lm-steam;
+  animation-duration: 3.4s;
+  animation-timing-function: linear;
+}
+@keyframes lm-steam {
+  from {
+    opacity: 0;
+    translate: 0 3px;
+  }
+  35% {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 0;
+    translate: 1.5px -8px;
+  }
+}
+.scene .lm-blink {
+  animation-name: lm-blink;
+  animation-duration: 1.1s;
+  animation-timing-function: steps(1);
+}
+@keyframes lm-blink {
+  50% {
+    opacity: 0;
+  }
+}
+.lm-breathe {
+  animation-name: lm-breathe;
+  animation-duration: 2.8s;
+  animation-direction: alternate;
+}
+@keyframes lm-breathe {
+  to {
+    scale: 1.015 1.06;
+  }
+}
+.lm-flicker {
+  animation-name: lm-flicker;
+  animation-duration: 0.9s;
+  animation-direction: alternate;
+}
+@keyframes lm-flicker {
+  from {
+    scale: 0.92 0.9;
+  }
+  40% {
+    scale: 1.04 1.08;
+  }
+  to {
+    scale: 0.98 1;
+  }
+}
+.lm-firefly {
+  animation-name: lm-firefly;
+  animation-duration: 9s;
+}
+@keyframes lm-firefly {
+  0%,
+  100% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  20% {
+    opacity: 1;
+    translate: 7px -6px;
+  }
+  45% {
+    opacity: 0.25;
+    translate: 13px 2px;
+  }
+  70% {
+    opacity: 1;
+    translate: 4px 9px;
+  }
+}
+.lm-bob {
+  animation-name: lm-bob;
+  animation-duration: 5s;
+}
+@keyframes lm-bob {
+  0%,
+  78%,
+  100% {
+    rotate: 0deg;
+  }
+  84% {
+    rotate: -9deg;
+  }
+  90% {
+    rotate: 5deg;
+  }
+}
+.lm-float {
+  animation-name: lm-float;
+  animation-duration: 3.2s;
+  animation-direction: alternate;
+}
+@keyframes lm-float {
+  from {
+    translate: 0 1.5px;
+  }
+  to {
+    translate: 0 -3px;
+  }
+}
+.lm-shadow {
+  animation-name: lm-shadow;
+  animation-duration: 3.2s;
+  animation-direction: alternate;
+}
+@keyframes lm-shadow {
+  to {
+    scale: 0.8 1;
+    opacity: 0.12;
+  }
+}
+.lm-hover {
+  animation-name: lm-hover;
+  animation-duration: 11s;
+}
+@keyframes lm-hover {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: 9px -4px;
+  }
+  50% {
+    translate: 2px 3px;
+  }
+  75% {
+    translate: -8px -2px;
+  }
+}
+.lm-drift {
+  animation-name: lm-drift;
+  animation-duration: 14s;
+  animation-direction: alternate;
+}
+@keyframes lm-drift {
+  from {
+    translate: -3px 1.5px;
+  }
+  to {
+    translate: 3px -1.5px;
+  }
+}
+.scene .lm-bubble {
+  animation-name: lm-bubble;
+  animation-duration: 2.6s;
+  animation-timing-function: linear;
+}
+@keyframes lm-bubble {
+  from {
+    opacity: 0;
+    translate: 0 3px;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+.lm-blink-eye {
+  animation-name: lm-blink-eye;
+  animation-duration: 5.5s;
+}
+@keyframes lm-blink-eye {
+  0%,
+  94%,
+  100% {
+    scale: 1 1;
+  }
+  97% {
+    scale: 1 0.1;
+  }
+}
+.scene .lm-fly-right {
+  animation-name: lm-fly-right;
+  animation-duration: 50s;
+  animation-timing-function: linear;
+}
+@keyframes lm-fly-right {
+  from {
+    translate: -1300px 0;
+  }
+  to {
+    translate: 1300px 0;
+  }
+}
+.scene .lm-fly-left {
+  animation-name: lm-fly-left;
+  animation-duration: 50s;
+  animation-timing-function: linear;
+}
+@keyframes lm-fly-left {
+  from {
+    translate: 1300px 0;
+  }
+  to {
+    translate: -1300px 0;
+  }
+}
+
+/* Calm: no blinking or flickering, and nothing crosses the sky. */
+[data-motion="calm"] .scene .lm-blink,
+[data-motion="calm"] .scene .lm-flicker,
+[data-motion="calm"] .scene .lm-firefly {
+  animation: none;
+}
+
+/* ---- the rest of the room: sidebar crest, the page's rail and floor, dialog perches ---- */
+
+.scene-crest {
+  flex: none;
+  width: 100%;
+  margin-bottom: -4px;
+}
+@media (max-height: 760px) {
+  .scene-crest {
+    display: none;
+  }
+}
+
+/* Inside the page sheet, over the text column's margins. Nothing here takes a click except
+   the things you can poke. */
+.scene-page {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+/* The view through the page (the Cyberpunk city): over the page's glass and under the words (the
+   sheet is a stacking context, and its glass, ::before, comes first at the same z-index). Drawn a
+   pixel to a pixel and anchored bottom right, where the rail stands. A tint of the page's own
+   paper over it keeps the words easy to read: deepest behind the text column (which the city
+   keeps quiet; thicker by day, --view-veil from ScenePage), lighter in the margins, and thin over
+   the rail's side of the city. The view is 20px wider than the page, so the column (.scene-pad)
+   starts at --col + 20px on it. */
+.scene-view {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.scene-view::after {
+  --col: max(0px, calc((100% - 20px - 760px - var(--scene-rail, 0px)) / 2));
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--solid) 34%, transparent) 0,
+    color-mix(in srgb, var(--solid) 34%, transparent) calc(var(--col) + 20px),
+    color-mix(in srgb, var(--solid) var(--view-veil, 60%), transparent) calc(var(--col) + 76px),
+    color-mix(in srgb, var(--solid) var(--view-veil, 60%), transparent) calc(var(--col) + 716px),
+    color-mix(in srgb, var(--solid) 16%, transparent) calc(var(--col) + 800px),
+    color-mix(in srgb, var(--solid) 9%, transparent) 100%
+  );
+}
+.scene-floor {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  mask: linear-gradient(90deg, #000 0, #000 30%, rgba(0, 0, 0, 0.82) 100%);
+}
+.scene-floor svg {
+  width: auto;
+  height: 100%;
+}
+.scene-rail {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  bottom: 0;
+  /* Fades out under the page's top bar, and leaves the sun its corner. */
+  mask: linear-gradient(180deg, transparent 40px, #000 104px);
+  animation-name: scene-rise;
+}
+@keyframes scene-rise {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+/* Stands on a dialog's top edge; Scene.tsx measures the dialog and places it. */
+.scene-perch {
+  position: fixed;
+  z-index: 1;
+  animation: scene-perch 500ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+}
+@keyframes scene-perch {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+/* Poke things. */
+.scene [data-poke] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.scene [data-poke].is-poked {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: lm-poke 0.7s ease-out 1;
+}
+@keyframes lm-poke {
+  25% {
+    scale: 1.07 0.9;
+  }
+  45% {
+    scale: 0.96 1.08;
+    translate: 0 -5px;
+    rotate: -4deg;
+  }
+  70% {
+    rotate: 3deg;
+  }
+}
+/* The lamp, the lantern and the neon sign are switches. */
+.scene .lm-light {
+  transition: opacity 500ms ease;
+}
+:root[data-lights="off"] .scene .lm-light {
+  opacity: 0 !important;
+  animation: none;
+}
+
+/* ---- more moving parts ---- */
+
+.scene .lm-turn {
+  animation-name: lm-turn;
+  animation-timing-function: linear;
+}
+.scene .lm-spin {
+  animation-name: lm-turn;
+  animation-timing-function: linear;
+}
+@keyframes lm-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+.scene .lm-fall {
+  animation-name: lm-fall;
+  animation-timing-function: linear;
+}
+@keyframes lm-fall {
+  from {
+    opacity: 0;
+    translate: 0 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 0;
+    translate: 14px 60px;
+  }
+}
+.scene .lm-trickle {
+  animation-name: lm-trickle;
+  animation-timing-function: ease-in;
+}
+@keyframes lm-trickle {
+  from {
+    opacity: 0;
+    translate: 0 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 0 70px;
+  }
+}
+.scene .lm-snowfall {
+  animation-name: lm-snowfall;
+  animation-timing-function: linear;
+}
+@keyframes lm-snowfall {
+  from {
+    translate: 0 -10px;
+  }
+  50% {
+    translate: 12px 55px;
+  }
+  to {
+    translate: 4px 120px;
+  }
+}
+.scene .lm-flash {
+  animation-name: lm-flash;
+  animation-timing-function: linear;
+}
+@keyframes lm-flash {
+  0%,
+  91%,
+  96%,
+  100% {
+    opacity: 0;
+  }
+  92% {
+    opacity: 0.8;
+  }
+  93% {
+    opacity: 0.1;
+  }
+  94% {
+    opacity: 0.6;
+  }
+}
+.scene .lm-drip {
+  animation-name: lm-drip;
+  animation-timing-function: ease-in;
+}
+@keyframes lm-drip {
+  from {
+    opacity: 0;
+    translate: 0 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.9;
+    translate: 0 30px;
+  }
+}
+.scene .lm-leaf-fall {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: lm-leaf-fall;
+  animation-timing-function: linear;
+}
+@keyframes lm-leaf-fall {
+  from {
+    opacity: 0;
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    translate: 36px calc(var(--fall, 400px) * 0.5);
+    rotate: 170deg;
+  }
+  92% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: -8px var(--fall, 400px);
+    rotate: 330deg;
+  }
+}
+.scene .lm-crawl {
+  animation-name: lm-crawl;
+  animation-timing-function: linear;
+}
+@keyframes lm-crawl {
+  from {
+    opacity: 0;
+    translate: 0 0;
+  }
+  5%,
+  95% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 150px 0;
+  }
+}
+.scene .lm-ripple {
+  animation-name: lm-ripple;
+  animation-timing-function: ease-out;
+}
+@keyframes lm-ripple {
+  from {
+    opacity: 0.7;
+    scale: 0.4;
+  }
+  to {
+    opacity: 0;
+    scale: 1.9;
+  }
+}
+.scene .lm-chase {
+  animation-name: lm-chase;
+  animation-timing-function: steps(1);
+}
+@keyframes lm-chase {
+  50% {
+    opacity: 0.25;
+  }
+}
+.scene .lm-neon-buzz {
+  animation-name: lm-neon-buzz;
+  animation-timing-function: linear;
+}
+@keyframes lm-neon-buzz {
+  0%,
+  86%,
+  88%,
+  92%,
+  100% {
+    opacity: 1;
+  }
+  87% {
+    opacity: 0.35;
+  }
+  90% {
+    opacity: 0.2;
+  }
+}
+.scene .lm-cross {
+  animation-name: lm-cross;
+  animation-timing-function: linear;
+}
+@keyframes lm-cross {
+  from {
+    translate: 0 0;
+  }
+  40%,
+  to {
+    translate: var(--span, 200px) -12px;
+  }
+}
+.scene .lm-meteor {
+  animation-name: lm-meteor;
+  animation-timing-function: linear;
+}
+@keyframes lm-meteor {
+  from {
+    opacity: 0;
+    translate: 40px -52px;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: -50px 65px;
+  }
+}
+.scene .lm-bubble-rise {
+  animation-name: lm-bubble-rise;
+  animation-timing-function: linear;
+}
+@keyframes lm-bubble-rise {
+  from {
+    opacity: 0;
+    translate: 0 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -52px;
+  }
+}
+.scene .lm-note {
+  animation-name: lm-note;
+  animation-timing-function: ease-out;
+}
+@keyframes lm-note {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 9px -34px;
+  }
+}
+.scene .lm-patrol {
+  animation-name: lm-patrol;
+  animation-direction: alternate;
+}
+@keyframes lm-patrol {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: var(--span, 300px) 0;
+  }
+}
+
+[data-motion="calm"] .scene .lm-flash,
+[data-motion="calm"] .scene .lm-neon-buzz,
+[data-motion="calm"] .scene .lm-chase,
+[data-motion="calm"] .scene .lm-meteor,
+[data-motion="calm"] .scene .lm-patrol {
+  animation: none;
+}
+
+/* ---- Medieval: pixel art ----
+   Nothing slides between pixels. Pictures of one thing take turns (flames, flags, grass in the
+   wind, the strumming hand, the cloth), whole layers shift a pixel in the wind, and drifting
+   things (notes, embers, smoke, leaves) move in steps, as in an old game. */
+
+.scene .lm-px-f2 {
+  animation-name: lm-px-f2;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-f2 {
+  0% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.scene .lm-px-f3 {
+  animation-name: lm-px-f3;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-f3 {
+  0% {
+    opacity: 1;
+  }
+  33.333%,
+  100% {
+    opacity: 0;
+  }
+}
+/* Four pictures (the snowman going up a ball at a time). */
+.scene .lm-px-f4 {
+  animation-name: lm-px-f4;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-f4 {
+  0% {
+    opacity: 1;
+  }
+  25%,
+  100% {
+    opacity: 0;
+  }
+}
+.scene .lm-px-nudge {
+  animation-name: lm-px-nudge;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-nudge {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: var(--nx, 2px) var(--ny, 0px);
+  }
+}
+/* Rising (notes, embers, smoke, sleep): --dx/--dy in drawing units, --n steps of one pixel. */
+.scene .lm-px-rise,
+.scene .lm-px-ember,
+.scene .lm-px-smoke,
+.scene .lm-px-song,
+.scene .lm-px-zzz,
+.scene .lm-px-drip {
+  animation-name: lm-px-rise;
+  animation-timing-function: steps(var(--n, 12));
+}
+@keyframes lm-px-rise {
+  from {
+    translate: 0 0;
+    opacity: 0;
+  }
+  10%,
+  70% {
+    opacity: 1;
+  }
+  to {
+    translate: var(--dx) var(--dy);
+    opacity: 0;
+  }
+}
+/* Mud kicked up in the storm dance: it flies off in a few steps on its beat, then nothing until the next round. */
+.scene .lm-px-splash {
+  animation-name: lm-px-splash;
+  animation-timing-function: steps(var(--n, 5));
+}
+@keyframes lm-px-splash {
+  from {
+    translate: 0 0;
+    opacity: 1;
+  }
+  20% {
+    translate: var(--dx) var(--dy);
+    opacity: 0;
+  }
+  to {
+    translate: var(--dx) var(--dy);
+    opacity: 0;
+  }
+}
+/* A leaf falls swinging side to side. */
+.scene .lm-px-leaf {
+  animation-name: lm-px-leaf;
+  animation-timing-function: steps(8);
+}
+@keyframes lm-px-leaf {
+  from {
+    translate: 0 0;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  25% {
+    translate: calc(var(--dx) * 0.1 + 6px) calc(var(--dy) * 0.25);
+  }
+  50% {
+    translate: calc(var(--dx) * 0.5 - 6px) calc(var(--dy) * 0.5);
+  }
+  75% {
+    translate: calc(var(--dx) * 0.7 + 6px) calc(var(--dy) * 0.75);
+  }
+  88% {
+    opacity: 1;
+  }
+  to {
+    translate: var(--dx) var(--dy);
+    opacity: 0;
+  }
+}
+/* Birds cross, then the sky is empty for a while. */
+.scene .lm-px-fly {
+  animation-name: lm-px-fly;
+  animation-timing-function: steps(60);
+}
+@keyframes lm-px-fly {
+  from {
+    translate: 0 0;
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  40% {
+    translate: var(--dx) -8px;
+    opacity: 1;
+  }
+  43%,
+  to {
+    translate: var(--dx) -8px;
+    opacity: 0;
+  }
+}
+/* Rain and snow: a tile of drops falling one tile, over and over, in --n steps of whole pixels. */
+.scene .lm-px-pour {
+  animation-name: lm-px-pour;
+  animation-timing-function: steps(var(--n, 12));
+}
+/* Butterflies and bats flit about a spot: to three points and home, a pixel a step. */
+.scene .lm-px-wander {
+  animation-name: lm-px-wander;
+  animation-timing-function: steps(var(--n, 12));
+}
+@keyframes lm-px-wander {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: var(--ax) var(--ay);
+  }
+  50% {
+    translate: var(--bx) var(--by);
+  }
+  75% {
+    translate: var(--cx) var(--cy);
+  }
+}
+/* Fireflies wander the same way, blinking as they go. */
+.scene .lm-px-firefly {
+  animation-name: lm-px-firefly;
+  animation-timing-function: steps(var(--n, 12));
+}
+@keyframes lm-px-firefly {
+  0%,
+  100% {
+    translate: 0 0;
+    opacity: 0;
+  }
+  8%,
+  20% {
+    opacity: 1;
+  }
+  25% {
+    translate: var(--ax) var(--ay);
+    opacity: 0.2;
+  }
+  32%,
+  45% {
+    opacity: 1;
+  }
+  50% {
+    translate: var(--bx) var(--by);
+    opacity: 0.1;
+  }
+  58%,
+  70% {
+    opacity: 1;
+  }
+  75% {
+    translate: var(--cx) var(--cy);
+    opacity: 0.3;
+  }
+  82%,
+  92% {
+    opacity: 1;
+  }
+}
+/* Eyes in the dark (the owl in the oak), blinking now and then. */
+.scene .lm-px-wink {
+  animation-name: lm-px-wink;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-wink {
+  0%,
+  92% {
+    opacity: 1;
+  }
+  93%,
+  96% {
+    opacity: 0;
+  }
+  97%,
+  100% {
+    opacity: 1;
+  }
+}
+/* Firelight on the stones and the grass, flickering with the flames. */
+.scene .lm-px-flicker {
+  animation-name: lm-px-flicker;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  20% {
+    opacity: 0.8;
+  }
+  45% {
+    opacity: 0.94;
+  }
+  70% {
+    opacity: 0.76;
+  }
+  85% {
+    opacity: 0.9;
+  }
+}
+@keyframes lm-px-pour {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: var(--dx, 0px) var(--dy);
+  }
+}
+/* The city: beacons flash now and then; a tired sign stutters; passers-by walk the street, fading in at one end and out at the other. */
+.scene .lm-px-beacon {
+  animation-name: lm-px-beacon;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-beacon {
+  0%,
+  9% {
+    opacity: 1;
+  }
+  10%,
+  100% {
+    opacity: 0;
+  }
+}
+.scene .lm-px-buzz {
+  animation-name: lm-px-buzz;
+  animation-timing-function: step-end;
+}
+@keyframes lm-px-buzz {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  71% {
+    opacity: 0.2;
+  }
+  73% {
+    opacity: 1;
+  }
+  76% {
+    opacity: 0.1;
+  }
+  79%,
+  100% {
+    opacity: 1;
+  }
+}
+.scene .lm-px-walk {
+  animation-name: lm-px-walk;
+  animation-timing-function: steps(var(--n, 60));
+}
+@keyframes lm-px-walk {
+  from {
+    translate: 0 0;
+    opacity: 0;
+  }
+  3%,
+  95% {
+    opacity: 1;
+  }
+  to {
+    translate: var(--dx) 0;
+    opacity: 0;
+  }
+}
+/* Calm: the pictures hold still on their first frame, and nothing drifts or crosses. */
+[data-motion="calm"] .scene .lm-px-f2,
+[data-motion="calm"] .scene .lm-px-f3,
+[data-motion="calm"] .scene .lm-px-f4,
+[data-motion="calm"] .scene .lm-px-nudge,
+[data-motion="calm"] .scene .lm-px-wink,
+[data-motion="calm"] .scene .lm-px-flicker,
+[data-motion="calm"] .scene .lm-px-pour,
+[data-motion="calm"] .scene .lm-px-beacon,
+[data-motion="calm"] .scene .lm-px-buzz {
+  animation-play-state: paused;
+}
+[data-motion="calm"] .scene .lm-px-wander,
+[data-motion="calm"] .scene .lm-px-firefly {
+  animation: none;
+}
+[data-motion="calm"] .scene .lm-px-splash,
+[data-motion="calm"] .scene .lm-px-rise,
+[data-motion="calm"] .scene .lm-px-ember,
+[data-motion="calm"] .scene .lm-px-smoke,
+[data-motion="calm"] .scene .lm-px-song,
+[data-motion="calm"] .scene .lm-px-zzz,
+[data-motion="calm"] .scene .lm-px-leaf,
+[data-motion="calm"] .scene .lm-px-fly,
+[data-motion="calm"] .scene .lm-px-drip,
+[data-motion="calm"] .scene .lm-px-walk {
+  animation: none;
+  opacity: 0;
+}
+
+/* The stories: a flyer over the page, and little bursts (hearts, sparkles, smoke). */
+.kd-flight {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.kd-flight.is-front {
+  z-index: 6;
+}
+.kd-flyer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+.kd-flyer svg {
+  display: block;
+  overflow: visible;
+}
+.kd-flyer .kd-fire {
+  transition: opacity 180ms ease;
+}
+.kd-flyer.is-roaring .kd-fire {
+  opacity: 1;
+}
+.kd-burst {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.scene [data-actor].kd-away {
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.scene [data-actor] {
+  transition: opacity 400ms ease;
+}
+/* The flyer and the runners are outside the drawing, so their pictures take turns here. */
+.kd-flyer .lm-px-f2,
+.kd-flyer .lm-px-f3,
+.kd-flyer .lm-px-f4 {
+  animation-timing-function: step-end;
+  animation-iteration-count: infinite;
+}
+.kd-flyer .lm-px-f2 {
+  animation-name: lm-px-f2;
+}
+.kd-flyer .lm-px-f3 {
+  animation-name: lm-px-f3;
+}
+.kd-flyer .lm-px-f4 {
+  animation-name: lm-px-f4;
+}
+/* Pixel characters hop when poked; they don't squash. */
+:root[data-scene="medieval"] .scene [data-poke].is-poked,
+:root[data-scene="cyberpunk"] .scene [data-poke].is-poked {
+  animation: lm-px-hop 0.5s steps(1, end) 1;
+}
+/* The neon on the wall is the city's light switch: it doesn't jump. */
+:root[data-scene="cyberpunk"] .scene [data-poke="light"].is-poked {
+  animation: none;
+}
+@keyframes lm-px-hop {
+  0% {
+    translate: 0 0;
+  }
+  20% {
+    translate: 0 -4px;
+  }
+  40% {
+    translate: 0 -6px;
+  }
+  60% {
+    translate: 0 -4px;
+  }
+  80%,
+  100% {
+    translate: 0 0;
+  }
+}

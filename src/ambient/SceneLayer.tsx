@@ -6,16 +6,25 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { Keyboard, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { dayPart, sceneBackdrop, sceneCorner, sceneFloor, sceneLook, sceneOverhead, SCENE_CORNER, SCENE_FLOOR_HEIGHT, SCENE_OVERHEAD_HEIGHT, type SceneId, type SceneLook } from "@lumen/shared/scenes";
+import { dayPart, sceneBackdrop, sceneCorner, sceneFloor, sceneHasPanel, sceneLook, sceneOverhead, SCENE_CORNER, SCENE_FLOOR_HEIGHT, SCENE_OVERHEAD_HEIGHT, type SceneId, type SceneLook } from "@lumen/shared/scenes";
 import { useAmbient } from "./AmbientProvider";
 
-/** The moment as the drawings see it, steady between real changes. */
-export function useSceneLook(): { scene: SceneId | null; look: SceneLook; key: string } {
+/**
+ * The story themes (Medieval, Cyberpunk: they fill the desktop's sidebar) play live on the home
+ * screen's card (`StageLayer`) instead of standing still there.
+ */
+export const sceneStaged = (id: SceneId | null | undefined): id is SceneId => sceneHasPanel(id);
+
+/**
+ * The moment as the drawings see it, steady between real changes. Still by default; `animated`
+ * adds the moving parts the live stage plays.
+ */
+export function useSceneLook(animated = false): { scene: SceneId | null; look: SceneLook; key: string } {
   const { sky, theme, settings, celebration } = useAmbient();
-  const live = sceneLook(sky, theme, false, { celebration: celebration?.celebration.id ?? null, latitude: settings.location?.lat });
+  const live = sceneLook(sky, theme, animated, { celebration: celebration?.celebration.id ?? null, latitude: settings.location?.lat });
   const daylight = Math.round(live.daylight * 20) / 20;
   // The part of the day is in it too: the Medieval theme tells a different scene in each.
-  const key = `${dayPart(live)}|${live.dark}|${daylight}|${live.snow}|${live.rain}|${live.storm}|${live.accent}|${live.celebration}|${live.season}|${live.month}-${live.day}`;
+  const key = `${dayPart(live)}|${live.dark}|${daylight}|${live.snow}|${live.rain}|${live.storm}|${live.accent}|${live.animated}|${live.celebration}|${live.season}|${live.month}-${live.day}`;
   const skyKey = live.sky.join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const look = useMemo(() => ({ ...live, daylight }), [key, skyKey]);
