@@ -204,6 +204,7 @@ function ThemedStack() {
         <Stack.Screen name="tasks" options={{ title: "Tasks" }} />
         <Stack.Screen name="task" options={{ title: "Task", presentation: "modal" }} />
         <Stack.Screen name="writing/index" options={{ title: "Writing" }} />
+        <Stack.Screen name="writing/new" options={{ title: "New project" }} />
         <Stack.Screen name="writing/[id]" options={{ title: "" }} />
       </Stack>
     </>

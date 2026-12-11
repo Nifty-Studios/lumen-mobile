@@ -1,15 +1,12 @@
 // Writing projects on the phone: each with its words, today's progress and streak. The full
 // studio (corkboard, outliner, compile) is on the desktop; here you write and keep track.
 
-import { useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { KINDS, type ProjectKind } from "@lumen/shared/writing";
 import type { IconName } from "@lumen/shared/icons";
 import { lumen } from "../../db/lumen";
 import { useLive } from "../../data/hooks";
 import { Icon } from "../../components/Icon";
-import { ChoiceSheet, NameDialog } from "../../components/Sheets";
 import { FONTS, useColors } from "../../theme";
 import { Tap } from "../../components/Tap";
 
@@ -19,8 +16,6 @@ export default function WritingHome() {
     const projects = await lumen.writing.projects();
     return Promise.all(projects.map(async (p) => ({ p, g: await lumen.writing.progress(p.id) })));
   }, []);
-  const [picking, setPicking] = useState(false);
-  const [kind, setKind] = useState<ProjectKind>();
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -29,7 +24,7 @@ export default function WritingHome() {
         keyExtractor={(d) => d.p.id}
         contentContainerStyle={{ padding: 14, paddingBottom: 60, gap: 10 }}
         ListHeaderComponent={
-          <Pressable onPress={() => setPicking(true)} style={[styles.new, { backgroundColor: c.accent }]}>
+          <Pressable onPress={() => router.push("/writing/new")} style={[styles.new, { backgroundColor: c.accent }]}>
             <Icon name="plus" size={18} color={c.accentText} />
             <Text style={{ color: c.accentText, fontSize: 15.5, fontWeight: "600" }}>New project</Text>
           </Pressable>
@@ -60,21 +55,6 @@ export default function WritingHome() {
             </Text>
           ) : undefined
         }
-      />
-      <ChoiceSheet
-        title={picking ? "What are you writing?" : undefined}
-        choices={KINDS.map((k) => ({ label: k.name, icon: k.icon as IconName, onPress: () => setTimeout(() => setKind(k.id), 50) }))}
-        onClose={() => setPicking(false)}
-      />
-      <NameDialog
-        title={kind ? "Working title" : undefined}
-        onSave={async (title) => {
-          const space = await lumen.getSpace();
-          if (!space || !kind) return;
-          const id = await lumen.writing.createProject(space.id, { title, kind });
-          router.push(`/writing/${id}`);
-        }}
-        onClose={() => setKind(undefined)}
       />
     </View>
   );
