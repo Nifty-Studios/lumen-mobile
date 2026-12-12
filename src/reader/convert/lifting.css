@@ -1,0 +1,188 @@
+/* The loader's motion: a copy of the lw-* rules in desktop/src/components/reader/reader.css. */
+
+.lw {
+  --lw-t: 3.2s;
+  overflow: visible;
+}
+.lw-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lw-breathe var(--lw-t) ease-in-out infinite;
+}
+.lw-sheet {
+  transform-box: view-box;
+  transform-origin: 120px 92px;
+  animation: lw-float var(--lw-t) ease-in-out infinite;
+}
+/* The swept part (the page turned to Lumen) grows from the left. */
+.lw-sweep {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: lw-sweep var(--lw-t) cubic-bezier(0.55, 0.05, 0.35, 1) infinite;
+}
+.lw-spark {
+  animation: lw-spark var(--lw-t) cubic-bezier(0.55, 0.05, 0.35, 1) infinite;
+}
+.lw-spark-core {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lw-twinkle 0.8s ease-in-out infinite alternate;
+}
+.lw-letter {
+  opacity: 0;
+  animation: lw-rise var(--lw-t) ease-out infinite;
+}
+.lw-line {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: lw-lift var(--lw-t) ease-in-out infinite;
+}
+
+@keyframes lw-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.04);
+  }
+}
+@keyframes lw-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(-1.5deg);
+  }
+}
+@keyframes lw-sweep {
+  0% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  62% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  84% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+@keyframes lw-spark {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  6% {
+    opacity: 1;
+  }
+  62% {
+    transform: translate(112px, 0);
+    opacity: 1;
+  }
+  72%,
+  100% {
+    transform: translate(112px, 0);
+    opacity: 0;
+  }
+}
+@keyframes lw-twinkle {
+  from {
+    transform: scale(0.75) rotate(0deg);
+  }
+  to {
+    transform: scale(1.15) rotate(25deg);
+  }
+}
+@keyframes lw-rise {
+  0%,
+  20% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.7);
+  }
+  35% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx, 0px), -46px) scale(1.1);
+  }
+}
+@keyframes lw-lift {
+  0%,
+  40% {
+    transform: translateY(0);
+  }
+  60% {
+    transform: translateY(-1.5px);
+  }
+  85%,
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* Still: a page half turned, nothing moving. */
+:root[data-motion="still"] .lw *,
+.lw.lw-still * {
+  animation: none !important;
+}
+:root[data-motion="still"] .lw-sweep,
+.lw.lw-still .lw-sweep {
+  transform: scaleX(0.55);
+}
+:root[data-motion="still"] .lw-spark,
+.lw.lw-still .lw-spark {
+  transform: translate(62px, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lw * {
+    animation: none !important;
+  }
+  .lw-sweep {
+    transform: scaleX(0.55);
+  }
+  .lw-spark {
+    transform: translate(62px, 0);
+  }
+}
+
+.lw-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.lw-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 260ms ease;
+}
+/* Before the page count is known: a soft pulse travelling along. */
+.lw-bar.lw-bar-wait > span {
+  width: 30% !important;
+  animation: lw-wait 1.4s ease-in-out infinite;
+}
+@keyframes lw-wait {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+/* ---- reading mode ---- */

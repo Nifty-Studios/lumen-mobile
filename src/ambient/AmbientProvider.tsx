@@ -4,7 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppState, useColorScheme } from "react-native";
 import { sceneOf } from "@lumen/shared/scenes";
-import { computeSky, themeFor, type LumenSettings, type SavedLocation, type SkyState, type ThemeTokens, type Weather } from "@lumen/shared/ambient";
+import { computeSky, themeFor, type LumenSettings, type SavedLocation, type SceneId, type ShufflePick, type SkyState, type ThemeTokens, type Weather } from "@lumen/shared/ambient";
 import { CELEBRATIONS, type ActiveCelebration, type CelebrationId } from "@lumen/shared/calendar";
 import { lumen } from "../db/lumen";
 import { deviceLocation, placeName, timezonePlace, UNNAMED } from "../lib/location";
@@ -21,6 +21,10 @@ interface Ambient {
   /** Today's special day (or the one being previewed), if any. */
   celebration: ActiveCelebration | undefined;
   preview: (id: CelebrationId | null) => void;
+  /** The theme on screen: the chosen one, or the shuffle's pick while it runs. */
+  scene: SceneId | null;
+  /** The shuffle's pairing now (null when it's off). */
+  shuffle: ShufflePick | null;
 }
 
 const AmbientContext = createContext<Ambient | null>(null);
@@ -137,6 +141,15 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
     [previewing, today],
   );
 
+  // Shuffle (a theme option): its pairing replaces the theme and the weather while it runs.
+  const [shuffle, setShuffle] = useState<ShufflePick | null>(lumen.shuffle.current);
+  useEffect(() => {
+    setShuffle(lumen.shuffle.current());
+    return lumen.shuffle.onChange(setShuffle);
+  }, []);
+  const scene = shuffle ? shuffle.scene : settings.scene;
+  const envWeather = shuffle ? shuffle.weather : settings.envWeather;
+
   const sky = useMemo(
     () =>
       computeSky({
@@ -144,18 +157,18 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
         location: settings.location,
         weather: settings.liveWeather ? weather : null,
         envTime: settings.envTime,
-        envWeather: settings.envWeather,
+        envWeather,
       }),
-    [now, settings.location, settings.liveWeather, settings.envTime, settings.envWeather, weather],
+    [now, settings.location, settings.liveWeather, settings.envTime, envWeather, weather],
   );
   const theme = useMemo(
-    () => themeFor(sky, dark, settings.accent, celebration?.celebration, sceneOf(settings.scene)),
-    [sky, dark, settings.accent, celebration, settings.scene],
+    () => themeFor(sky, dark, settings.accent, celebration?.celebration, sceneOf(scene)),
+    [sky, dark, settings.accent, celebration, scene],
   );
 
   const value = useMemo(
-    () => ({ settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration, preview: setPreviewing }),
-    [settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration],
+    () => ({ settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration, preview: setPreviewing, scene, shuffle }),
+    [settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration, scene, shuffle],
   );
   return <AmbientContext.Provider value={value}>{children}</AmbientContext.Provider>;
 }

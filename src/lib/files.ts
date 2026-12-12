@@ -45,11 +45,3 @@ export async function openInOtherApp(name: string, type: string, bytes: Uint8Arr
     await Sharing.shareAsync(file.uri, { mimeType: type, dialogTitle: name });
   }
 }
-
-/** Picks a PDF and keeps it as a page (marked up and edited on a computer, read here). */
-export async function pickPdf(): Promise<{ name: string; bytes: Uint8Array } | null> {
-  const result = await DocumentPicker.getDocumentAsync({ type: ["application/pdf"], copyToCacheDirectory: true });
-  const asset = result.canceled ? undefined : result.assets[0];
-  if (!asset) return null;
-  return { name: asset.name, bytes: await new File(asset.uri).bytes() };
-}

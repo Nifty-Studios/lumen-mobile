@@ -5,7 +5,7 @@ import * as Application from "expo-application";
 import type { ReleaseNote } from "@lumen/shared/client";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { canEdit } from "@lumen/shared";
-import { isGroup, pageTitle, type PageNode } from "@lumen/shared/client";
+import { isGroup, modeOn, pageTitle, type Modes, type PageNode } from "@lumen/shared/client";
 import type { Space } from "@lumen/shared/schema/client";
 import { moodOf, textOnSky, type ClockFormat } from "@lumen/shared/ambient";
 import type { IconName } from "@lumen/shared/icons";
@@ -14,13 +14,14 @@ import { useAccount, useLive, useModes } from "../data/hooks";
 import { bucketOf, compareTasks } from "@lumen/shared/tasks";
 import { TaskRow } from "../components/TaskRow";
 import { session } from "../lib/session";
-import { pickPdf } from "../lib/files";
+import { createDocument, openToRead } from "../lib/documents";
+import { useReadingList, ReadingRows } from "../components/ReadingList";
 import { PageRow } from "../components/PageRow";
 import { Icon } from "../components/Icon";
 import { ChoiceSheet, NameDialog, type Choice } from "../components/Sheets";
 import { SkyCard } from "../ambient/SkyCard";
 import { sceneStaged } from "../ambient/SceneLayer";
-import { sceneHasView } from "@lumen/shared/scenes";
+import { sceneHasView, sceneOf } from "@lumen/shared/scenes";
 import { weatherIcon } from "../ambient/weatherIcon";
 import { useAmbient } from "../ambient/AmbientProvider";
 import { FONTS, useColors } from "../theme";
@@ -49,29 +50,8 @@ const flatten = (nodes: PageNode[], toggled: Set<string>, editable: boolean, dep
     ...(isOpen(node, toggled) ? flatten(node.children, toggled, editable, isGroup(node.page) ? depth : depth + 1) : []),
   ]);
 
-/** A PDF from the phone becomes a page that holds it (marked up on a computer, read anywhere). */
 /** How far the home sheet comes up over the sky card. */
 const SHEET_OVERLAP = 26;
-
-async function openPdf() {
-  const file = await pickPdf();
-  const space = await lumen.getSpace();
-  if (!file || !space) return;
-  const id = await lumen.createPage(space, null);
-  const ref = await lumen.files.add({ spaceId: space.id, blockId: id, name: file.name, type: "application/pdf", data: file.bytes });
-  await lumen.store.write([
-    {
-      table: "block",
-      id,
-      changes: [
-        { path: ["properties"], value: { title: [{ text: file.name.replace(/\.pdf$/i, "") }] } },
-        { path: ["format", "pdf"], value: { ...ref, mode: "view" } },
-        { path: ["format", "icon"], value: { type: "icon", name: "file-text", color: "red" } },
-      ],
-    },
-  ]);
-  router.push(`/page/${id}`);
-}
 
 async function newPage(parentId: string | null, spaceId?: string) {
   // A page inside a shared page belongs to that page's workspace, which may not be on this phone.
@@ -114,7 +94,7 @@ function useNow() {
 }
 
 function SkyHeader({ onNew }: { onNew: () => void }) {
-  const { sky, theme, settings, celebration } = useAmbient();
+  const { sky, theme, settings, celebration, scene, shuffle } = useAmbient();
   const insets = useSafeAreaInsets();
   const now = useNow();
   const role = useLive(async () => {
@@ -125,13 +105,17 @@ function SkyHeader({ onNew }: { onNew: () => void }) {
   const { time, period } = timeParts(now, settings.clock);
   const temp =
     sky.temperature === undefined ? undefined : `${Math.round(settings.temperatureUnit === "f" ? sky.temperature * 1.8 + 32 : sky.temperature)}°`;
-  const line = sky.live ? [sky.label, temp].filter(Boolean).join(" · ") : (moodOf(settings)?.name ?? "Custom sky");
-  const sub = sky.live ? (settings.location?.label ?? "Live sky") : "Mood";
+  const line = shuffle
+    ? `Shuffle · ${shuffle.scene ? (sceneOf(shuffle.scene)?.name ?? "") : "Just the sky"}`
+    : sky.live
+      ? [sky.label, temp].filter(Boolean).join(" · ")
+      : (moodOf(settings)?.name ?? "Custom sky");
+  const sub = shuffle ? `${sky.label} · changes in ${Math.max(1, Math.round((shuffle.until - now.getTime()) / 60_000))} min` : sky.live ? (settings.location?.label ?? "Live sky") : "Mood";
 
   // A story theme plays live on a taller card (StageLayer), round the clock: the Medieval tower's
   // window goes between the buttons and the greeting, so the clock moves down for it.
-  const staged = sceneStaged(settings.scene);
-  const tower = staged && !sceneHasView(settings.scene);
+  const staged = sceneStaged(scene);
+  const tower = staged && !sceneHasView(scene);
 
   return (
     <SkyCard height={insets.top + (staged ? 320 : 250)} bodyTop={insets.top + 112} stage={{ foot: SHEET_OVERLAP, top: insets.top + 50 }}>
@@ -262,6 +246,47 @@ function WritingCard() {
           <Text style={{ color: c.muted, fontSize: 14.5, paddingVertical: 4 }}>Start your first project.</Text>
         </Pressable>
       )}
+    </View>
+  );
+}
+
+/** Opening files, Reading and Documents, and what was read lately. */
+function FilesCard({ modes }: { modes: Modes }) {
+  const c = useColors();
+  const recent = useReadingList();
+  const reading = modeOn(modes, "reading");
+  const documents = modeOn(modes, "documents");
+  return (
+    <View style={[styles.card, { backgroundColor: c.hover, paddingHorizontal: 4, paddingBottom: 6 }]}>
+      <Tap onPress={() => void openToRead()} android_ripple={{ color: c.active }} style={styles.openRow}>
+        <View style={[styles.openTile, { backgroundColor: c.accent }]}>
+          <Icon name="folder-open" size={19} color={c.accentText} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.text, fontSize: 15.5, fontWeight: "600" }}>Open a PDF, Word or ePub file</Text>
+          <Text style={{ color: c.muted, fontSize: 13, marginTop: 1 }}>{reading && documents ? "Read it, or edit it in Documents." : reading ? "Read it over your theme." : "Edit it in Documents."}</Text>
+        </View>
+      </Tap>
+      <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingTop: 4 }}>
+        {reading ? (
+          <Tap onPress={() => router.push("/reading")} style={[styles.chip, { backgroundColor: c.active }]}>
+            <Icon name="library" size={15} color={c.text} />
+            <Text style={{ color: c.text, fontSize: 13.5 }}>Reading</Text>
+          </Tap>
+        ) : null}
+        {documents ? (
+          <Tap onPress={() => router.push("/documents")} style={[styles.chip, { backgroundColor: c.active }]}>
+            <Icon name="file-text" size={15} color={c.text} />
+            <Text style={{ color: c.text, fontSize: 13.5 }}>Documents</Text>
+          </Tap>
+        ) : null}
+      </View>
+      {reading && recent?.length ? (
+        <>
+          <Text style={{ color: c.faint, fontSize: 11, letterSpacing: 1.5, fontWeight: "600", paddingHorizontal: 10, paddingTop: 12 }}>CONTINUE READING</Text>
+          <ReadingRows list={recent} limit={2} />
+        </>
+      ) : null}
     </View>
   );
 }
@@ -431,8 +456,8 @@ export default function Home() {
       space,
       spaces,
       role: spaces.find((s) => s.space.id === space?.id)?.role,
-      // Writing projects live under Writing, not in the page list.
-      tree: space ? (await lumen.pageTree(space)).filter((n) => !n.page.format.project) : [],
+      // Writing projects live under Writing, documents under Documents, books under Reading.
+      tree: space ? (await lumen.pageTree(space)).filter((n) => !n.page.format.project && !n.page.format.document && !n.page.format.library) : [],
       // pageTree only reads `pages`, so shared pages make a little tree of their own.
       shared: (await lumen.pageTree({ pages: shared.map((s) => s.page.id) } as Space)).map((node) => ({
         node,
@@ -509,7 +534,8 @@ export default function Home() {
             title: "New",
             choices: [
               { label: "New page", icon: "file-plus", onPress: () => void newPage(null) },
-              { label: "Open a PDF", icon: "file-text", onPress: () => void openPdf() },
+              ...(modeOn(modes, "reading") || modeOn(modes, "documents") ? [{ label: "Open a PDF, Word or ePub file", icon: "folder-open" as const, onPress: () => void openToRead() }] : []),
+              ...(modeOn(modes, "documents") ? [{ label: "New document", icon: "file-text" as const, onPress: () => void createDocument().then((id) => router.push(`/page/${id}`)) }] : []),
             ],
           })
         }
@@ -536,6 +562,7 @@ export default function Home() {
               {modes.tasks ? <TasksCard /> : null}
               <TodayCard />
               {modes.writing ? <WritingCard /> : null}
+              {modeOn(modes, "reading") || modeOn(modes, "documents") ? <FilesCard modes={modes} /> : null}
               {data && data.spaces.length > 1 && data.space ? (
                 <Pressable
                   onPress={() =>
@@ -632,5 +659,8 @@ const styles = StyleSheet.create({
   card: { borderRadius: 18, padding: 14, marginHorizontal: 4, marginBottom: 8 },
   cardButton: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12 },
   badge: { position: "absolute", top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: "center", justifyContent: "center" },
+  openRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 14 },
+  openTile: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12 },
   trash: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 14, marginTop: 10, borderRadius: 14 },
 });

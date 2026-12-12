@@ -1,19 +1,21 @@
-// The first-run question on the phone: "What do you need Lumen for?" Tick any of Tasks, Notes
-// and Writing; the choice is saved to the account, so the desktop shows the same.
+// The first-run question on the phone: "What do you need Lumen for?" Tick any of Tasks, Notes,
+// Writing, Documents and Reading; the choice is saved to the account, so the desktop shows the same.
 
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Modes } from "@lumen/shared/client";
+import { modeOn, type Mode, type Modes } from "@lumen/shared/client";
 import type { IconName } from "@lumen/shared/icons";
 import { SkyCard } from "../ambient/SkyCard";
 import { FONTS, useColors } from "../theme";
 import { Icon } from "./Icon";
 
-export const MODE_INFO: { id: keyof Modes; icon: IconName; title: string; promise: string }[] = [
+export const MODE_INFO: { id: Mode; icon: IconName; title: string; promise: string }[] = [
   { id: "tasks", icon: "circle-check-big", title: "Tasks", promise: "A calm to-do list with reminders. Type “call mum fri 5pm”." },
   { id: "notes", icon: "notebook-pen", title: "Notes", promise: "Pages for everything you want to keep, shared with friends." },
   { id: "writing", icon: "feather", title: "Writing", promise: "Books, scripts, theses and posts, with goals and a binder." },
+  { id: "documents", icon: "file-text", title: "Documents", promise: "Edit Word documents, and open .docx and PDF files to change them." },
+  { id: "reading", icon: "library", title: "Reading", promise: "Novels, PDFs and papers over your theme. Lumen keeps your page." },
 ];
 
 export function ModeToggles({ value, onChange }: { value: Modes; onChange: (m: Modes) => void }) {
@@ -21,7 +23,7 @@ export function ModeToggles({ value, onChange }: { value: Modes; onChange: (m: M
   return (
     <View style={{ gap: 10 }}>
       {MODE_INFO.map((m) => {
-        const on = value[m.id];
+        const on = modeOn(value, m.id);
         return (
           <Pressable
             key={m.id}
@@ -50,7 +52,7 @@ export function ModePicker({ initial, returning, onDone }: { initial: Modes; ret
   const insets = useSafeAreaInsets();
   const [value, setValue] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const any = value.tasks || value.notes || value.writing;
+  const any = MODE_INFO.some((m) => modeOn(value, m.id));
   return (
     <View style={{ flex: 1, backgroundColor: c.tokens.skyBottom }}>
       <SkyCard height={insets.top + 190} bodyTop={insets.top + 60}>

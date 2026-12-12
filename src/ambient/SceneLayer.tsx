@@ -6,21 +6,22 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { Keyboard, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { dayPart, sceneBackdrop, sceneCorner, sceneFloor, sceneHasPanel, sceneLook, sceneOverhead, SCENE_CORNER, SCENE_FLOOR_HEIGHT, SCENE_OVERHEAD_HEIGHT, type SceneId, type SceneLook } from "@lumen/shared/scenes";
+import { dayPart, sceneBackdrop, sceneCorner, sceneFloor, sceneLook, sceneOverhead, SCENE_CORNER, SCENE_FLOOR_HEIGHT, SCENE_OVERHEAD_HEIGHT, type SceneId, type SceneLook } from "@lumen/shared/scenes";
 import { useAmbient } from "./AmbientProvider";
 
 /**
- * The story themes (Medieval, Cyberpunk: they fill the desktop's sidebar) play live on the home
- * screen's card (`StageLayer`) instead of standing still there.
+ * The story themes (Medieval, Cyberpunk) play live on the home screen's card (`StageLayer`)
+ * instead of standing still there. Named here: the Workstation fills the desktop's sidebar too
+ * (since 3.0) but has no stories to play.
  */
-export const sceneStaged = (id: SceneId | null | undefined): id is SceneId => sceneHasPanel(id);
+export const sceneStaged = (id: SceneId | null | undefined): id is SceneId => id === "medieval" || id === "cyberpunk";
 
 /**
  * The moment as the drawings see it, steady between real changes. Still by default; `animated`
  * adds the moving parts the live stage plays.
  */
 export function useSceneLook(animated = false): { scene: SceneId | null; look: SceneLook; key: string } {
-  const { sky, theme, settings, celebration } = useAmbient();
+  const { sky, theme, settings, celebration, scene } = useAmbient();
   const live = sceneLook(sky, theme, animated, { celebration: celebration?.celebration.id ?? null, latitude: settings.location?.lat });
   const daylight = Math.round(live.daylight * 20) / 20;
   // The part of the day is in it too: the Medieval theme tells a different scene in each.
@@ -28,7 +29,7 @@ export function useSceneLook(animated = false): { scene: SceneId | null; look: S
   const skyKey = live.sky.join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const look = useMemo(() => ({ ...live, daylight }), [key, skyKey]);
-  return { scene: settings.scene, look, key };
+  return { scene, look, key };
 }
 
 /** Far silhouettes; goes under the rain and snow. */

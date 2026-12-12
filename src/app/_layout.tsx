@@ -144,7 +144,7 @@ function AskModes({ children }: { children: ReactNode }) {
       if (!live || lumen.profile.modes()) return;
       const space = await lumen.getSpace();
       const returning = (space ? (await lumen.pageTree(space)).length : 0) > 1;
-      setAsk({ initial: returning ? LEGACY_MODES : { tasks: false, notes: false, writing: false }, returning });
+      setAsk({ initial: returning ? LEGACY_MODES : { tasks: false, notes: false, writing: false, documents: false, reading: false }, returning });
     })();
     return () => {
       live = false;
@@ -207,6 +207,10 @@ function ThemedStack() {
         <Stack.Screen name="writing/index" options={{ title: "Writing" }} />
         <Stack.Screen name="writing/new" options={{ title: "New project" }} />
         <Stack.Screen name="writing/[id]" options={{ title: "" }} />
+        <Stack.Screen name="reading" options={{ title: "Reading" }} />
+        <Stack.Screen name="documents" options={{ title: "Documents" }} />
+        <Stack.Screen name="open" options={{ title: "", animation: "fade_from_bottom" }} />
+        <Stack.Screen name="read/[id]" options={{ headerShown: false, animation: "fade" }} />
       </Stack>
     </>
   );

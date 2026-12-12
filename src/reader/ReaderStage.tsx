@@ -1,0 +1,451 @@
+"use dom";
+
+// Reading on the phone: the document over the theme, in one webview. The theme's live stage fills
+// the screen (Stage.tsx: the backdrop or the city, the tower, the rail's characters, the floor and
+// the weather), the words sit on a card above it, and the street stays open below the card: tap a
+// character there and its story plays, as on the home card and the desktop. "Look around" slides
+// the card away to show the whole world; a tap on the book brings it back.
+//
+// Pages are turned with a swipe or a tap on either side of the card; a tap in the middle shows or
+// hides the controls. The text is Lumen's (the words lifted off the page, at a size the reader
+// picks) on the theme's glass, or on white paper; a PDF kept as its pages shows those pages.
+//
+// The settings button in the card's corner stays when the controls hide: the look, the text's
+// size, spacing and typeface, the theme and light or dark, changed without leaving the book.
+
+import { READER_SIZES } from "./sizes";
+import "./reader.css";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from "react";
+import type { DOMProps } from "expo/dom";
+import { BlockNoteEditor, type PartialBlock } from "@blocknote/core";
+import { lumenSchema } from "@lumen/shared/editor/blocknote";
+import { iconSvg, type IconName } from "@lumen/shared/icons";
+import { SCENES, type SceneId, type SceneLook } from "@lumen/shared/scenes";
+import { Stage } from "../stage/Stage";
+import { EDITOR_FONT_CSS } from "../components/editorFonts";
+import { loadPdfJs, type PdfDoc } from "./pdfjs";
+
+export interface ReaderColors {
+  dark: boolean;
+  text: string;
+  muted: string;
+  solid: string;
+  accent: string;
+  accentText: string;
+  shadow: string;
+  sky: [string, string, string];
+}
+
+export interface ReaderStageProps {
+  dom?: DOMProps;
+  scene: SceneId | null;
+  look: SceneLook;
+  /** Changes only when the moment does (the stage redraws then). */
+  moment: string;
+  motion: "full" | "calm" | "still";
+  paused: boolean;
+  colors: ReaderColors;
+  title: string;
+  /** Lumen's text of the document, as editor blocks; null for a PDF kept as its pages. */
+  blocks: PartialBlock[] | null;
+  /** The original PDF (base64), when its own pages are to be shown. */
+  pdf: string | null;
+  /** "lumen": the words on the theme's glass; "paper": on white. */
+  reading: "lumen" | "paper";
+  /** Where to start, from 0 (the beginning) to 1 (the end). */
+  start: number;
+  size: number;
+  /** The phone's safe area at the top and bottom, in px. */
+  top: number;
+  bottom: number;
+  canEdit: boolean;
+  /** Original and Lumen can both be shown (a PDF with its words lifted, or a Word file). */
+  canSwitch: boolean;
+  onSpot: (progress: number, page: number, pages: number) => Promise<void>;
+  onBack: () => Promise<void>;
+  onEdit: () => Promise<void>;
+  onLook: (look: "lumen" | "paper") => Promise<void>;
+  onSize: (size: number) => Promise<void>;
+  /** Line spacing and typeface for Lumen's text, kept on the phone. */
+  leading: "snug" | "comfy" | "airy";
+  face: "serif" | "sans";
+  onTypo: (leading: "snug" | "comfy" | "airy", face: "serif" | "sans") => Promise<void>;
+  /** The theme as chosen (not the shuffle's pick), whether it shuffles, and light or dark. */
+  chosenScene: SceneId | null;
+  shuffle: boolean;
+  mode: "system" | "light" | "dark";
+  onAmbient: (change: { scene?: SceneId | null; shuffle?: boolean; theme?: "system" | "light" | "dark" }) => Promise<void>;
+}
+
+const LEADINGS = { snug: 1.42, comfy: 1.62, airy: 1.86 } as const;
+const FACES = { serif: "var(--font-serif)", sans: 'system-ui, -apple-system, "Roboto", sans-serif' } as const;
+
+
+let html: BlockNoteEditor<any, any, any> | undefined;
+/** The document's words as HTML, by a headless editor with Lumen's schema. */
+async function toHtml(blocks: PartialBlock[]) {
+  if (!blocks.length) return "";
+  html ??= BlockNoteEditor.create({ schema: lumenSchema });
+  return await html.blocksToHTMLLossy(blocks as never);
+}
+
+function useViewport() {
+  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    const measure = () => setSize((s) => (s.w === window.innerWidth && s.h === window.innerHeight ? s : { w: window.innerWidth, h: window.innerHeight }));
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  return size;
+}
+
+const Glyph = memo(function Glyph({ name, size = 18 }: { name: IconName; size?: number }) {
+  const svg = useMemo(() => ({ __html: iconSvg(name, { size }) }), [name, size]);
+  return <span className="rd-glyph" aria-hidden dangerouslySetInnerHTML={svg} />;
+});
+
+export default function ReaderStage(props: ReaderStageProps) {
+  const { scene, look, moment, motion, paused, colors, title, blocks, pdf, reading, start, size, top, bottom, canEdit, canSwitch, leading, face } = props;
+  const { w: W, h: H } = useViewport();
+  const [chrome, setChrome] = useState(true);
+  const [scenery, setScenery] = useState(false);
+  const [sizing, setSizing] = useState(false);
+  const [spot, setSpot] = useState<{ view: number; views: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.motion = motion;
+    if (scene) root.dataset.scene = scene;
+    else delete root.dataset.scene;
+  }, [scene, motion]);
+
+  // Where the card goes: under the bar at the top, over the street at the bottom (the characters
+  // stand on it), with a little more street on a theme with a story to tap.
+  const bar = 54;
+  const street = scene ? Math.round(Math.min(190, Math.max(118, H * 0.2))) : 28;
+  const card = { left: 12, right: 12, top: top + bar, bottom: street + bottom };
+  const cardW = Math.max(200, W - card.left - card.right);
+  const cardH = Math.max(200, H - card.top - card.bottom);
+
+  // Tell the native side where the reader is, a moment after the page stops turning.
+  const spotTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const onSpot = useCallback(
+    (view: number, views: number) => {
+      setSpot({ view, views });
+      clearTimeout(spotTimer.current);
+      spotTimer.current = setTimeout(() => void props.onSpot(views > 1 ? view / (views - 1) : 0, view, views), 450);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  useEffect(() => () => clearTimeout(spotTimer.current), []);
+
+  const turnRef = useRef<(by: number) => void>(() => {});
+  const vars = {
+    "--text": reading === "paper" ? "#1d1d1f" : colors.text,
+    "--muted": colors.muted,
+    "--solid": colors.solid,
+    "--accent": colors.accent,
+    "--accent-text": colors.accentText,
+    "--shadow": colors.shadow,
+    "--ink": colors.text,
+    background: `linear-gradient(180deg, ${colors.sky[0]}, ${colors.sky[1]} 55%, ${colors.sky[2]})`,
+  } as CSSProperties;
+
+  // Swipes turn pages; a tap on either side of the card turns one; in the middle, the controls.
+  const touch = useRef<{ x: number; y: number; t: number } | null>(null);
+  const onTouchStart = (e: TouchEvent) => {
+    const t = e.touches[0];
+    if (t) touch.current = { x: t.clientX, y: t.clientY, t: Date.now() };
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    const from = touch.current;
+    const t = e.changedTouches[0];
+    touch.current = null;
+    if (!from || !t) return;
+    const dx = t.clientX - from.x;
+    const dy = t.clientY - from.y;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      turnRef.current(dx < 0 ? 1 : -1);
+      return;
+    }
+    if (Math.abs(dx) > 12 || Math.abs(dy) > 12 || Date.now() - from.t > 600) return;
+    const x = t.clientX - card.left;
+    if (x < cardW * 0.28) turnRef.current(-1);
+    else if (x > cardW * 0.72) turnRef.current(1);
+    else setChrome((c) => !c);
+  };
+
+  const pct = spot && spot.views > 1 ? Math.round((spot.view / (spot.views - 1)) * 100) : 0;
+
+  return (
+    <div className={`rd rd-${reading}`} style={vars} data-chrome={chrome || undefined} data-scenery={scenery || undefined}>
+      <style>{EDITOR_FONT_CSS}</style>
+      {scene && <Stage scene={scene} look={look} moment={moment} motion={motion} foot={0} top={top + bar} veil={null} paused={paused} />}
+
+      {/* The book. */}
+      <div className="rd-card" style={{ left: card.left, right: card.right, top: card.top, bottom: card.bottom }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        {blocks ? (
+          <TextPages key={`${reading}-${size}-${leading}-${face}`} blocks={blocks} width={cardW} height={cardH} size={READER_SIZES[size] ?? 17} leading={LEADINGS[leading]} face={FACES[face]} start={start} onSpot={onSpot} turnRef={turnRef} />
+        ) : pdf ? (
+          <PdfPages key="pdf" pdf={pdf} width={cardW} height={cardH} start={start} onSpot={onSpot} turnRef={turnRef} />
+        ) : (
+          <div className="rd-empty">There are no words in this document yet.</div>
+        )}
+      </div>
+
+      {/* Back to the book, while looking around. */}
+      {scenery && (
+        <button className="rd-return" style={{ bottom: bottom + 18 }} onClick={() => setScenery(false)}>
+          <Glyph name="book-open" size={17} /> Back to the book
+        </button>
+      )}
+
+      {/* The controls. */}
+      <div className="rd-bar" style={{ paddingTop: top, height: top + bar }}>
+        <button className="rd-round" onClick={() => void props.onBack()} aria-label="Back">
+          <Glyph name="arrow-left" />
+        </button>
+        <div className="rd-title">
+          <div className="rd-name">{title}</div>
+          {spot && spot.views > 1 && <div className="rd-where">{`Page ${spot.view + 1} of ${spot.views}`}</div>}
+        </div>
+        {scene && (
+          <button className="rd-round" onClick={() => setScenery(true)} aria-label="Look around">
+            <Glyph name="sparkles" />
+          </button>
+        )}
+        {canEdit && (
+          <button className="rd-round rd-accent" onClick={() => void props.onEdit()} aria-label="Edit">
+            <Glyph name="pencil" size={16} />
+          </button>
+        )}
+      </div>
+
+      {/* Settings, in the card's corner: it stays when the controls hide. */}
+      {!scenery && (
+        <button className="rd-corner" data-open={sizing || undefined} style={{ right: card.right + 10, bottom: card.bottom + 12 }} onClick={() => setSizing((v) => !v)} aria-label="Reading settings">
+          <Glyph name={sizing ? "x" : "settings"} size={18} />
+        </button>
+      )}
+      {sizing && !scenery && (
+        <div className="rd-sheet rd-settings" style={{ bottom: card.bottom + 62, maxHeight: Math.max(200, cardH - 74) }}>
+          {canSwitch && (
+            <>
+              <div className="rd-label">Look</div>
+              <div className="rd-row">
+                <button className={`rd-seg ${reading === "lumen" ? "on" : ""}`} onClick={() => void props.onLook("lumen")}>
+                  <Glyph name="sparkles" size={15} /> On the theme
+                </button>
+                <button className={`rd-seg ${reading === "paper" ? "on" : ""}`} onClick={() => void props.onLook("paper")}>
+                  <Glyph name="file" size={15} /> On white
+                </button>
+              </div>
+            </>
+          )}
+          {blocks && (
+            <>
+              <div className="rd-label">Text size</div>
+              <div className="rd-row">
+                <button className="rd-chip" disabled={size <= 0} onClick={() => void props.onSize(size - 1)}>
+                  A−
+                </button>
+                <div className="rd-dots">
+                  {READER_SIZES.map((_, i) => (
+                    <span key={i} className={i === size ? "on" : ""} onClick={() => void props.onSize(i)} />
+                  ))}
+                </div>
+                <button className="rd-chip" disabled={size >= READER_SIZES.length - 1} onClick={() => void props.onSize(size + 1)}>
+                  A+
+                </button>
+              </div>
+              <div className="rd-label">Line spacing</div>
+              <div className="rd-row">
+                {(["snug", "comfy", "airy"] as const).map((l) => (
+                  <button key={l} className={`rd-seg ${leading === l ? "on" : ""}`} onClick={() => void props.onTypo(l, face)}>
+                    {l === "snug" ? "Snug" : l === "comfy" ? "Comfy" : "Airy"}
+                  </button>
+                ))}
+              </div>
+              <div className="rd-label">Typeface</div>
+              <div className="rd-row">
+                <button className={`rd-seg ${face === "serif" ? "on" : ""}`} style={{ fontFamily: FACES.serif }} onClick={() => void props.onTypo(leading, "serif")}>
+                  Book
+                </button>
+                <button className={`rd-seg ${face === "sans" ? "on" : ""}`} style={{ fontFamily: FACES.sans }} onClick={() => void props.onTypo(leading, "sans")}>
+                  Clean
+                </button>
+              </div>
+            </>
+          )}
+          <div className="rd-label">Theme</div>
+          <div className="rd-wrap">
+            <button className={`rd-pill ${!props.shuffle && props.chosenScene === null ? "on" : ""}`} onClick={() => void props.onAmbient({ scene: null, shuffle: false })}>
+              <Glyph name="cloud-sun" size={14} /> Just the sky
+            </button>
+            {SCENES.map((sc) => (
+              <button key={sc.id} className={`rd-pill ${!props.shuffle && props.chosenScene === sc.id ? "on" : ""}`} onClick={() => void props.onAmbient({ scene: sc.id, shuffle: false })}>
+                <Glyph name={sc.icon} size={14} /> {sc.name}
+              </button>
+            ))}
+            <button className={`rd-pill ${props.shuffle ? "on" : ""}`} onClick={() => void props.onAmbient({ shuffle: true })}>
+              <Glyph name="shuffle" size={14} /> Shuffle
+            </button>
+          </div>
+          <div className="rd-label">Light or dark</div>
+          <div className="rd-row">
+            {(["system", "light", "dark"] as const).map((m) => (
+              <button key={m} className={`rd-seg ${props.mode === m ? "on" : ""}`} onClick={() => void props.onAmbient({ theme: m })}>
+                <Glyph name={m === "system" ? "smartphone" : m === "light" ? "sun" : "moon"} size={15} /> {m === "system" ? "Phone" : m === "light" ? "Light" : "Dark"}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {spot && spot.views > 1 && (
+        <div className="rd-progress" style={{ bottom: card.bottom - 10, left: card.left + 22, right: card.right + 22 }}>
+          <span style={{ width: `${Math.max(2, pct)}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface PagedProps {
+  width: number;
+  height: number;
+  start: number;
+  onSpot: (view: number, views: number) => void;
+  turnRef: React.MutableRefObject<(by: number) => void>;
+}
+
+/** Lumen's text laid out in pages: CSS columns one card wide, slid sideways a page at a time. */
+function TextPages({ blocks, width, height, size, leading, face, start, onSpot, turnRef }: PagedProps & { blocks: PartialBlock[]; size: number; leading: number; face: string }) {
+  const [text, setText] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    void toHtml(blocks).then((h) => live && setText(h), () => live && setText(""));
+    return () => {
+      live = false;
+    };
+  }, [blocks]);
+
+  const pad = Math.round(Math.min(30, Math.max(20, width * 0.06)));
+  const col = width - 2 * pad;
+  // The last line ends above the settings button in the corner.
+  const h = height - 2 * pad - 50;
+  const gap = 2 * pad;
+  const flow = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLSpanElement>(null);
+  const [views, setViews] = useState(1);
+  const [view, setView] = useState(0);
+  const [counted, setCounted] = useState(false);
+  const progress = useRef(start);
+
+  useLayoutEffect(() => {
+    const el = flow.current;
+    const marker = end.current;
+    if (!el || !marker || text === undefined) return;
+    const count = () => {
+      const v = Math.max(1, Math.floor((marker.offsetLeft + 1) / (col + gap)) + 1);
+      setViews(v);
+      setView(Math.min(v - 1, Math.max(0, Math.round(progress.current * (v - 1)))));
+      setCounted(true);
+    };
+    count();
+    const imgs = Array.from(el.querySelectorAll("img"));
+    imgs.forEach((img) => img.complete || img.addEventListener("load", count, { once: true }));
+    return () => imgs.forEach((img) => img.removeEventListener("load", count));
+  }, [text, col, gap, h]);
+
+  useEffect(() => {
+    if (!counted) return;
+    progress.current = views > 1 ? view / (views - 1) : 0;
+    onSpot(view, views);
+  }, [view, views, counted, onSpot]);
+  turnRef.current = (by) => setView((v) => Math.max(0, Math.min(views - 1, v + by)));
+
+  const inner = useMemo(() => ({ __html: text ?? "" }), [text]);
+  if (text === undefined) return <div className="rd-empty">Opening…</div>;
+  if (!text.trim()) return <div className="rd-empty">There are no words in this document yet.</div>;
+  return (
+    <div className="rd-window" style={{ left: 0, top: pad, width, height: h }}>
+      <div
+        ref={flow}
+        className="rd-flow rd-turn"
+        style={{ marginLeft: pad, width: col, height: h, columnWidth: col, columnGap: gap, transform: `translateX(${-view * (col + gap)}px)`, fontSize: size, lineHeight: leading, fontFamily: face, ["--rd-h" as string]: `${h}px` }}
+      >
+        <div dangerouslySetInnerHTML={inner} />
+        <span ref={end} style={{ display: "inline-block", width: 1, height: 1 }} />
+      </div>
+    </div>
+  );
+}
+
+/** A PDF's own pages, one at a time, drawn by pdf.js to fit the card. */
+function PdfPages({ pdf, width, height, start, onSpot, turnRef }: PagedProps & { pdf: string }) {
+  const [doc, setDoc] = useState<PdfDoc | null>();
+  const [view, setView] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const lib = await loadPdfJs();
+        const bytes = Uint8Array.from(atob(pdf), (ch) => ch.charCodeAt(0));
+        const d = await lib.getDocument({ data: bytes }).promise;
+        if (!live) return;
+        setDoc(d);
+        setView(Math.min(d.numPages - 1, Math.max(0, Math.round(start * (d.numPages - 1)))));
+      } catch (e) {
+        console.error(e);
+        if (live) setDoc(null);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pdf]);
+  const views = doc?.numPages ?? 1;
+  useEffect(() => {
+    if (doc) onSpot(view, views);
+  }, [doc, view, views, onSpot]);
+  turnRef.current = (by) => setView((v) => Math.max(0, Math.min(views - 1, v + by)));
+
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!doc) return;
+    let cancelled = false;
+    let task: { cancel: () => void; promise: Promise<unknown> } | undefined;
+    void (async () => {
+      const page = await doc.getPage(view + 1);
+      if (cancelled || !canvas.current) return;
+      const base = page.getViewport({ scale: 1 });
+      // Clear of the settings button in the corner.
+      const fit = Math.min((width - 16) / base.width, (height - 64) / base.height);
+      const dpr = window.devicePixelRatio || 2;
+      const vp = page.getViewport({ scale: fit * dpr });
+      const c = canvas.current;
+      c.width = Math.round(vp.width);
+      c.height = Math.round(vp.height);
+      c.style.width = `${Math.round(vp.width / dpr)}px`;
+      c.style.height = `${Math.round(vp.height / dpr)}px`;
+      task = page.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: vp });
+      await task.promise.catch(() => {});
+    })();
+    return () => {
+      cancelled = true;
+      task?.cancel();
+    };
+  }, [doc, view, width, height]);
+
+  if (doc === undefined) return <div className="rd-empty">Opening the PDF…</div>;
+  if (doc === null) return <div className="rd-empty">This PDF couldn&apos;t be opened here.</div>;
+  return (
+    <div className="rd-pdf">
+      <canvas ref={canvas} />
+    </div>
+  );
+}

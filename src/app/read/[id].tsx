@@ -1,0 +1,230 @@
+// Reading a document on the phone, over the theme (reader/ReaderStage.tsx draws it all in one
+// webview: the stage with its characters, the book's card, the controls). This screen feeds it
+// the words (or a PDF's own pages), remembers the spot (`lumen.reading`, on this phone) and
+// changes the look.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, StyleSheet, View } from "react-native";
+import { Stack, router, useIsFocused, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { File, Paths } from "expo-file-system";
+import type { PartialBlock } from "@blocknote/core";
+import { pageTitle, type PageSession } from "@lumen/shared/client";
+import { isEditorBlock, toEditorBlock } from "@lumen/shared/editor";
+import type { Block } from "@lumen/shared/schema/client";
+import { lumen } from "../../db/lumen";
+import { useLive } from "../../data/hooks";
+import { useAmbient } from "../../ambient/AmbientProvider";
+import type { SceneId } from "@lumen/shared/scenes";
+import { useSceneLook } from "../../ambient/SceneLayer";
+import ReaderStage from "../../reader/ReaderStage";
+import { READER_SIZES } from "../../reader/sizes";
+import { bytesToBase64, documentKind } from "../../lib/documents";
+import { useColors } from "../../theme";
+
+/** The text's size, line spacing and typeface, kept on this phone. */
+const prefs = new File(Paths.document, "reader.json");
+type Leading = "snug" | "comfy" | "airy";
+type Face = "serif" | "sans";
+interface Prefs {
+  size: number;
+  leading: Leading;
+  face: Face;
+}
+function readPrefs(): Prefs {
+  const out: Prefs = { size: 2, leading: "comfy", face: "serif" };
+  try {
+    if (!prefs.exists) return out;
+    const saved = JSON.parse(prefs.textSync()) as Partial<Prefs>;
+    out.size = Math.max(0, Math.min(READER_SIZES.length - 1, Number(saved.size ?? 2)));
+    if (saved.leading === "snug" || saved.leading === "airy") out.leading = saved.leading;
+    if (saved.face === "sans") out.face = "sans";
+  } catch {
+    // Unreadable: the defaults.
+  }
+  return out;
+}
+function writePrefs(next: Prefs) {
+  try {
+    prefs.write(JSON.stringify(next));
+  } catch {
+    // Kept for this time only.
+  }
+}
+
+export default function ReadScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const { settings, update } = useAmbient();
+  const motion = settings.motion;
+  const { scene, look: sceneLook, key } = useSceneLook(motion !== "still");
+  const page = useLive(() => lumen.getBlock(id), [id]);
+  const saved = useLive(async () => (await lumen.reading.get(id)) ?? null, [id]);
+  const readOnly = useLive(() => lumen.roleOf(id), [id]) === "viewer";
+  const [typo, setTypo] = useState(readPrefs);
+  const [round, setRound] = useState(0);
+  const { size, leading, face } = typo;
+
+  const format = (page?.format ?? {}) as Record<string, unknown>;
+  const isPdf = !!format.pdf;
+  const converted = !!format.converted;
+  const look: "lumen" | "paper" = format.reading === "theme" ? "lumen" : "paper";
+  // A PDF on paper shows its own pages; everything else is Lumen's text (on the theme or on white).
+  const showPdf = isPdf && (look === "paper" || !converted);
+
+  // The words, once (the reader is for reading: edits elsewhere show next time).
+  const [blocks, setBlocks] = useState<PartialBlock[] | null>();
+  useEffect(() => {
+    let open: PageSession | undefined;
+    let live = true;
+    Promise.all([lumen.openPage(id), lumen.getBlock(id)])
+      .then(([s, p]) => {
+        open = s;
+        const top = (p?.content ?? [])
+          .map((b) => s.blocks.get(b))
+          .filter((b): b is Block => !!b && isEditorBlock(b.type))
+          .map((b) => toEditorBlock(b, s.blocks));
+        if (live) setBlocks(top as PartialBlock[]);
+      })
+      .catch(() => live && setBlocks([]));
+    return () => {
+      live = false;
+      open?.close();
+    };
+  }, [id]);
+
+  // The original PDF, for its own pages (downloaded the first time if it isn't on the phone).
+  const pdfRef = (format.pdf as { id?: string } | undefined)?.id;
+  const [pdf, setPdf] = useState<string | null>();
+  useEffect(() => {
+    if (!showPdf || !pdfRef) return void setPdf(null);
+    let live = true;
+    void lumen.files
+      .get(pdfRef)
+      .then((bytes) => live && setPdf(bytes ? bytesToBase64(bytes) : null))
+      .catch(() => live && setPdf(null));
+    return () => {
+      live = false;
+    };
+  }, [showPdf, pdfRef]);
+
+  // Off screen or in the background, everything holds still.
+  const focused = useIsFocused();
+  const [awake, setAwake] = useState(AppState.currentState === "active");
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => setAwake(s === "active"));
+    return () => sub.remove();
+  }, []);
+  const paused = !focused || !awake;
+
+  const title = page ? pageTitle(page) : "";
+  const kind = documentKind(format);
+  // Where the reader is now: a new text size or look lays the pages out again from here.
+  const progressRef = useRef<number | null>(null);
+  const onSpot = useCallback(
+    async (progress: number, at: number, pages: number) => {
+      progressRef.current = progress;
+      await lumen.reading.remember({ pageId: id, title, kind, look: showPdf ? "paper" : look, progress, page: at, pages });
+    },
+    [id, title, kind, look, showPdf],
+  );
+  // Opened straight from another app, there's nothing behind: the library.
+  const onBack = useCallback(async () => (router.canGoBack() ? router.back() : router.replace("/reading")), []);
+  const onEdit = useCallback(async () => {
+    const p = await lumen.getBlock(id);
+    // Edited from the library: it becomes a document too (and stays in the library).
+    if (p && !p.format.document) await lumen.store.write([{ table: "block", id, changes: [{ path: ["format", "document"], value: true as never }] }]);
+    router.replace(`/page/${id}`);
+  }, [id]);
+  const onLook = useCallback(
+    async (l: "lumen" | "paper") => {
+      if (!readOnly) await lumen.store.write([{ table: "block", id, changes: [{ path: ["format", "reading"], value: (l === "lumen" ? "theme" : "paper") as never }] }]);
+    },
+    [id, readOnly],
+  );
+  const onSize = useCallback(async (s: number) => {
+    setTypo((t) => {
+      const next = { ...t, size: Math.max(0, Math.min(READER_SIZES.length - 1, s)) };
+      writePrefs(next);
+      return next;
+    });
+  }, []);
+  const onTypo = useCallback(async (l: Leading, f: Face) => {
+    setTypo((t) => {
+      const next = { ...t, leading: l, face: f };
+      writePrefs(next);
+      return next;
+    });
+  }, []);
+  const onAmbient = useCallback(async (change: { scene?: SceneId | null; shuffle?: boolean; theme?: "system" | "light" | "dark" }) => void (await update(change)), [update]);
+
+  const t = c.tokens;
+  const colors = useMemo(
+    () => ({ dark: c.dark, text: c.text, muted: c.muted, solid: c.bg, accent: c.accent, accentText: c.accentText, shadow: c.shadow, sky: [t.skyTop, t.skyMid, t.skyBottom] as [string, string, string] }),
+    [c.dark, c.text, c.muted, c.bg, c.accent, c.accentText, c.shadow, t.skyTop, t.skyMid, t.skyBottom],
+  );
+  const shownLook = showPdf ? "paper" : look;
+  const start = progressRef.current ?? (saved && saved.look === shownLook ? saved.progress : 0);
+  const ready = !!page && saved !== undefined && blocks !== undefined && (!showPdf || pdf !== undefined);
+  const words = showPdf ? null : (blocks ?? []);
+
+  // A DOM component re-sends all its props into the webview on every render: only make a new
+  // element when what it shows changes.
+  const skyKey = sceneLook.sky.join();
+  const stage = useMemo(
+    () =>
+      ready ? (
+        <ReaderStage
+          key={round}
+          dom={{
+            style: { flex: 1, backgroundColor: "transparent" },
+            containerStyle: [StyleSheet.absoluteFill, { backgroundColor: "transparent" }],
+            nestedScrollEnabled: false,
+            showsVerticalScrollIndicator: false,
+            showsHorizontalScrollIndicator: false,
+            webviewDebuggingEnabled: __DEV__ || process.env.EXPO_PUBLIC_STAGE_DEBUG === "1",
+            // Ended by Android (short of memory): start it again where the reader was.
+            onRenderProcessGone: () => setRound((r) => r + 1),
+          }}
+          scene={scene}
+          look={sceneLook}
+          moment={key}
+          motion={motion}
+          paused={paused}
+          colors={colors}
+          title={title}
+          blocks={words}
+          pdf={showPdf ? (pdf ?? null) : null}
+          reading={shownLook}
+          start={start}
+          size={size}
+          top={insets.top}
+          bottom={insets.bottom}
+          canEdit={!readOnly}
+          canSwitch={!readOnly && (!isPdf || converted)}
+          onSpot={onSpot}
+          onBack={onBack}
+          onEdit={onEdit}
+          onLook={onLook}
+          onSize={onSize}
+          leading={leading}
+          face={face}
+          onTypo={onTypo}
+          chosenScene={settings.scene}
+          shuffle={settings.shuffle}
+          mode={settings.theme}
+          onAmbient={onAmbient}
+        />
+      ) : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ready, round, scene, key, skyKey, motion, paused, colors, title, words, pdf, shownLook, size, leading, face, settings.scene, settings.shuffle, settings.theme, insets.top, insets.bottom, readOnly, onSpot],
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: t.skyBottom }}>
+      <Stack.Screen options={{ headerShown: false, animation: "fade" }} />
+      {stage}
+    </View>
+  );
+}

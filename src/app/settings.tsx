@@ -3,7 +3,7 @@ import { CELEBRATIONS, CELEBRATION_IDS } from "@lumen/shared/calendar";
 import { birthdayLabel, pickBirthday } from "../components/Birthday";
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { ACCENT_PRESETS, ENV_TIMES, ENV_WEATHERS, MOODS, computeSky, isHexColor, searchPlaces, themeFor, type Mood, type Place } from "@lumen/shared/ambient";
+import { ACCENT_PRESETS, ENV_TIMES, ENV_WEATHERS, MOODS, SHUFFLE_INTERVALS, computeSky, isHexColor, searchPlaces, themeFor, type Mood, type Place } from "@lumen/shared/ambient";
 import * as Application from "expo-application";
 import type { IconName } from "@lumen/shared/icons";
 import type { ImportSummary } from "@lumen/shared/client";
@@ -426,11 +426,11 @@ function Appearance() {
 /** The theme: drawn decor that lives with the sky, or just the sky. */
 function ThemePicker() {
   const c = useColors();
-  const { settings, update, theme } = useAmbient();
+  const { settings, update, theme, shuffle } = useAmbient();
   const card = (id: SceneId | null, name: string, icon: IconName) => {
-    const active = settings.scene === id;
+    const active = !settings.shuffle && settings.scene === id;
     return (
-      <Pressable key={id ?? "none"} onPress={() => update({ scene: id })} style={[styles.mood, { width: 150, backgroundColor: active ? c.accentSoft : c.hover }]}>
+      <Pressable key={id ?? "none"} onPress={() => update({ scene: id, shuffle: false })} style={[styles.mood, { width: 150, backgroundColor: active ? c.accentSoft : c.hover }]}>
         <LinearGradient colors={[theme.skyTop, theme.skyMid, theme.skyBottom]} style={{ height: 84, justifyContent: "flex-end", alignItems: "center" }}>
           {id ? <ScenePreview scene={id} width={150} /> : <View style={[styles.moodSun, { backgroundColor: "#fff4d6", top: 14, opacity: 0.9 }]} />}
           {active ? (
@@ -455,8 +455,103 @@ function ThemePicker() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }} style={{ marginBottom: 6 }}>
         {card(null, "Just the sky", "cloud-sun")}
         {SCENES.map((s) => card(s.id, s.name, s.icon))}
+        <Pressable onPress={() => update({ shuffle: true })} style={[styles.mood, { width: 150, backgroundColor: settings.shuffle ? c.accentSoft : c.hover }]}>
+          <LinearGradient colors={[theme.skyTop, theme.skyMid, theme.skyBottom]} style={{ height: 84, justifyContent: "flex-end", alignItems: "center" }}>
+            {settings.shuffle && shuffle?.scene ? (
+              <ScenePreview scene={shuffle.scene} width={150} />
+            ) : (
+              <View style={{ position: "absolute", inset: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                {(["cloud-sun", "cloud-rain", "cloud-snow"] as IconName[]).map((n, i) => (
+                  <View key={n} style={{ width: 34, height: 34, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.18)", transform: [{ rotate: `${(i - 1) * 8}deg` }, { translateY: i === 1 ? -5 : 0 }] }}>
+                    <Icon name={n} size={17} color="rgba(255,255,255,0.9)" />
+                  </View>
+                ))}
+              </View>
+            )}
+            {settings.shuffle ? (
+              <View style={[styles.moodCheck, { backgroundColor: c.accent }]}>
+                <Icon name="check" size={12} strokeWidth={2.6} color={c.accentText} />
+              </View>
+            ) : null}
+          </LinearGradient>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 7, padding: 9 }}>
+            <Icon name="shuffle" size={15} color={settings.shuffle ? c.accent : c.muted} />
+            <Text numberOfLines={1} style={{ color: c.text, fontSize: 13.5, fontWeight: "600", flex: 1 }}>
+              Shuffle
+            </Text>
+          </View>
+        </Pressable>
       </ScrollView>
+      {settings.shuffle ? <ShuffleOptions /> : null}
     </>
+  );
+}
+
+const WEATHER_NAMES: Record<string, string> = { live: "Real weather", clear: "Clear", cloudy: "Cloudy", rain: "Rain", storm: "Storm", snow: "Snow", fog: "Fog" };
+
+/** Shuffle: what it mixes and how often it changes (a different theme and weather every little while). */
+function ShuffleOptions() {
+  const c = useColors();
+  const { settings, update, shuffle } = useAmbient();
+  const toggle = <T extends string>(list: T[], value: T): T[] | null => {
+    const next = list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+    return next.length ? next : null; // at least one stays in
+  };
+  const chip = (on: boolean, label: string, icon: IconName, onPress: () => void) => (
+    <Pressable key={label} onPress={onPress} accessibilityState={{ selected: on }} style={[styles.chip, { backgroundColor: on ? c.accentSoft : c.hover }]}>
+      <Icon name={on ? "check" : icon} size={15} color={on ? c.accent : c.muted} />
+      <Text style={{ color: on ? c.text : c.muted, fontSize: 14 }}>{label}</Text>
+    </Pressable>
+  );
+  const minutes = shuffle ? Math.max(1, Math.round((shuffle.until - Date.now()) / 60_000)) : null;
+  const interval = SHUFFLE_INTERVALS.find((o) => o.value[0] === settings.shuffleMinutes[0] && o.value[1] === settings.shuffleMinutes[1]) ?? SHUFFLE_INTERVALS[1]!;
+  return (
+    <View style={{ marginTop: 10, borderRadius: 20, padding: 14, backgroundColor: c.hover }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Icon name="shuffle" size={18} color={c.accent} />
+        <View style={{ flex: 1 }}>
+          <Text numberOfLines={1} style={{ color: c.text, fontSize: 14.5, fontWeight: "600" }}>
+            {shuffle ? `Now: ${shuffle.scene ? (SCENES.find((s) => s.id === shuffle.scene)?.name ?? "") : "Just the sky"} · ${WEATHER_NAMES[shuffle.weather]}` : "Picking…"}
+          </Text>
+          {minutes !== null ? <Text style={{ color: c.muted, fontSize: 12.5 }}>Changes in about {minutes} {minutes === 1 ? "minute" : "minutes"}</Text> : null}
+        </View>
+        <Tap onPress={() => void lumen.shuffle.skip()} style={[styles.chip, { backgroundColor: c.active }]}>
+          <Icon name="skip-forward" size={15} color={c.text} />
+          <Text style={{ color: c.text, fontSize: 14 }}>Next</Text>
+        </Tap>
+      </View>
+      <Text style={{ color: c.muted, fontSize: 13, marginTop: 14, marginBottom: 8 }}>Themes in the mix</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {chip(settings.shuffleScenes.includes("sky"), "Just the sky", "cloud-sun", () => {
+          const next = toggle(settings.shuffleScenes, "sky");
+          if (next) void update({ shuffleScenes: next });
+        })}
+        {SCENES.map((sc) =>
+          chip(settings.shuffleScenes.includes(sc.id), sc.name, sc.icon, () => {
+            const next = toggle(settings.shuffleScenes, sc.id);
+            if (next) void update({ shuffleScenes: next });
+          }),
+        )}
+      </View>
+      <Text style={{ color: c.muted, fontSize: 13, marginTop: 14, marginBottom: 8 }}>Weathers in the mix</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {ENV_WEATHERS.map((w) =>
+          chip(settings.shuffleWeathers.includes(w.value), WEATHER_NAMES[w.value] ?? w.label, w.icon, () => {
+            const next = toggle(settings.shuffleWeathers, w.value);
+            if (next) void update({ shuffleWeathers: next });
+          }),
+        )}
+      </View>
+      <Text style={{ color: c.muted, fontSize: 13, marginTop: 14, marginBottom: 8 }}>How often it changes</Text>
+      <Chips
+        value={interval.label}
+        onChange={(label) => void update({ shuffleMinutes: SHUFFLE_INTERVALS.find((o) => o.label === label)!.value })}
+        options={SHUFFLE_INTERVALS.map((o) => ({ value: o.label, label: o.label }))}
+      />
+      <Text style={{ color: c.muted, fontSize: 12.5, lineHeight: 18, marginTop: 12 }}>
+        {settings.shuffleScenes.length * settings.shuffleWeathers.length} combinations. Each one shows before any comes round again; the time of day stays your own.
+      </Text>
+    </View>
   );
 }
 

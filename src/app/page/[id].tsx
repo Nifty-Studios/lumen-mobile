@@ -140,6 +140,7 @@ export default function PageScreen() {
   if (!page || !initial) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
 
   const menu = (): Choice[] => [
+    { label: "Read", icon: "book-open" as const, onPress: () => router.push(`/read/${page.id}`) },
     ...(lumen.account.available ? [{ label: "Share", icon: "users" as const, onPress: () => router.push(`/share/${page.id}`) }] : []),
     ...(readOnly
       ? []
@@ -200,7 +201,7 @@ export default function PageScreen() {
   );
 }
 
-/** An opened PDF on the phone: its name, and a way to read it in a PDF app. */
+/** An opened PDF on the phone: its name, reading it in Lumen, or in a PDF app. */
 function PdfCard({ page }: { page: Block }) {
   const c = useColors();
   const ref = page.format.pdf as unknown as { id: string; name: string; size: number };
@@ -222,8 +223,15 @@ function PdfCard({ page }: { page: Block }) {
       <Text style={{ color: c.muted, fontSize: 13.5, lineHeight: 19, marginTop: 6 }}>
         {marks
           ? `It has ${marks} ${marks === 1 ? "mark" : "marks"} from Lumen on a computer. They show in the PDF once it's saved there; here you'll see the original.`
-          : "Marking up and editing PDFs is on Lumen for computers. Here you can read it in your PDF app."}
+          : "Marking up and editing PDFs is on Lumen for computers. Here you can read it over your theme, or in your PDF app."}
       </Text>
+      <Pressable
+        onPress={() => router.push(`/read/${page.id}`)}
+        style={{ marginTop: 12, alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: c.accent, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10 }}
+      >
+        <Icon name="book-open" size={16} color={c.accentText} />
+        <Text style={{ color: c.accentText, fontWeight: "600" }}>Read it in Lumen</Text>
+      </Pressable>
       <Pressable
         disabled={state === "busy"}
         onPress={async () => {
@@ -233,10 +241,10 @@ function PdfCard({ page }: { page: Block }) {
           await openInOtherApp(ref.name, "application/pdf", bytes).catch(() => {});
           setState("idle");
         }}
-        style={{ marginTop: 12, alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: c.accent, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10 }}
+        style={{ marginTop: 4, alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: c.active, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10 }}
       >
-        <Icon name="external-link" size={16} color={c.accentText} />
-        <Text style={{ color: c.accentText, fontWeight: "600" }}>{state === "busy" ? "Opening…" : "Open the PDF"}</Text>
+        <Icon name="external-link" size={16} color={c.text} />
+        <Text style={{ color: c.text, fontWeight: "600" }}>{state === "busy" ? "Opening…" : "Open in a PDF app"}</Text>
       </Pressable>
       {state === "missing" ? <Text style={{ color: c.danger, fontSize: 13 }}>It isn't on this phone yet. Connect to the internet and try again.</Text> : null}
     </View>

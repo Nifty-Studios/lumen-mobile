@@ -50,15 +50,15 @@ function phased(t: Animated.Value, phase: number, from: number, to: number) {
  * the home sheet comes up over the card, `stage.top` where its buttons end.
  */
 export function SkyCard({ height, bodyTop, stage, children }: { height: number; bodyTop: number; stage?: { foot: number; top: number }; children?: ReactNode }) {
-  const { sky, theme, settings, celebration } = useAmbient();
+  const { sky, theme, settings, celebration, scene } = useAmbient();
   const [width, setWidth] = useState(0);
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
   const motion = settings.motion;
-  const live = !!stage && sceneStaged(settings.scene);
+  const live = !!stage && sceneStaged(scene);
   // A theme with a view (the Cyberpunk city) covers the whole sky; one with its own weather
   // draws its own rain and snow.
-  const covered = live && sceneHasView(settings.scene);
-  const ownWeather = live && sceneHasWeather(settings.scene);
+  const covered = live && sceneHasView(scene);
+  const ownWeather = live && sceneHasWeather(scene);
 
   return (
     <View style={{ height, overflow: "hidden" }} onLayout={onLayout}>
