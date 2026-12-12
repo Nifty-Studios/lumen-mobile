@@ -20,6 +20,7 @@ import { useAmbient } from "../../ambient/AmbientProvider";
 import type { SceneId } from "@lumen/shared/scenes";
 import { useSceneLook } from "../../ambient/SceneLayer";
 import ReaderStage from "../../reader/ReaderStage";
+import { ReaderLoading } from "../../reader/ReaderLoading";
 import { READER_SIZES } from "../../reader/sizes";
 import { bytesToBase64, documentKind } from "../../lib/documents";
 import { useColors } from "../../theme";
@@ -224,6 +225,16 @@ export default function ReadScreen() {
   const ready = !!page && saved !== undefined && blocks !== undefined && (!showPdf || pdf !== undefined);
   const words = showPdf ? null : (blocks ?? []);
 
+  // The theme's loader stays up until the reader says its first page is on (a webview that never
+  // says so, after a while, is shown anyway). A new start of the webview shows it again.
+  const [opened, setOpened] = useState(false);
+  const onReady = useCallback(async () => setOpened(true), []);
+  useEffect(() => {
+    setOpened(false);
+    const t = setTimeout(() => setOpened(true), 15000);
+    return () => clearTimeout(t);
+  }, [round, id]);
+
   // A DOM component re-sends all its props into the webview on every render: only make a new
   // element when what it shows changes.
   const skyKey = sceneLook.sky.join();
@@ -259,6 +270,7 @@ export default function ReadScreen() {
           canEdit={!readOnly}
           canSwitch={!readOnly && (!isPdf || converted)}
           onSpot={onSpot}
+          onReady={onReady}
           onBack={onBack}
           onEdit={onEdit}
           onLook={onLook}
@@ -289,6 +301,7 @@ export default function ReadScreen() {
     <View style={{ flex: 1, backgroundColor: t.skyBottom }}>
       <Stack.Screen options={{ headerShown: false, animation: "fade" }} />
       {stage}
+      <ReaderLoading scene={scene} accent={c.accent} text={c.text} muted={c.muted} sky={[t.skyTop, t.skyMid, t.skyBottom]} title={title} still={motion === "still"} visible={!opened} />
     </View>
   );
 }

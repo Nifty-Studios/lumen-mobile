@@ -15,7 +15,7 @@
 
 import { READER_SIZES } from "./sizes";
 import "./reader.css";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import type { DOMProps } from "expo/dom";
 import { BlockNoteEditor, type PartialBlock } from "@blocknote/core";
 import { lumenSchema } from "@lumen/shared/editor/blocknote";
@@ -62,6 +62,8 @@ export interface ReaderStageProps {
   /** Original and Lumen can both be shown (a PDF with its words lifted, or a Word file). */
   canSwitch: boolean;
   onSpot: (progress: number, page: number, pages: number) => Promise<void>;
+  /** The first page is on screen (or there's nothing to show): the native loader can go. */
+  onReady?: () => Promise<void>;
   onBack: () => Promise<void>;
   onEdit: () => Promise<void>;
   onLook: (look: "lumen" | "paper") => Promise<void>;
@@ -89,6 +91,14 @@ export interface ReaderStageProps {
   onTogether: () => Promise<void>;
   /** A friend's theme is showing, by their name (said under Theme in the settings). */
   borrowedFrom: string | null;
+}
+
+/** The loader on the native side waits for the book; these say why there is none. */
+const Ready = createContext<() => void>(() => {});
+function Said({ text }: { text: string }) {
+  const ready = useContext(Ready);
+  useEffect(() => ready(), [ready]);
+  return <div className="rd-empty">{text}</div>;
 }
 
 const LEADINGS = { snug: 1.42, comfy: 1.62, airy: 1.86 } as const;
@@ -160,8 +170,17 @@ export default function ReaderStage(props: ReaderStageProps) {
 
   // Tell the native side where the reader is, a moment after the page stops turning.
   const spotTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const told = useRef(false);
+  const ready = useCallback(() => {
+    if (told.current) return;
+    told.current = true;
+    // After the page has been painted, not just laid out.
+    requestAnimationFrame(() => requestAnimationFrame(() => void props.onReady?.()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const onSpot = useCallback(
     (view: number, views: number) => {
+      ready();
       setSpot({ view, views });
       clearTimeout(spotTimer.current);
       spotTimer.current = setTimeout(() => void props.onSpot(views > 1 ? view / (views - 1) : 0, view, views), 450);
@@ -249,6 +268,7 @@ export default function ReaderStage(props: ReaderStageProps) {
 
       {/* The book. */}
       <div className="rd-card" style={{ left: card.left, right: card.right, top: card.top, bottom: card.bottom }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <Ready.Provider value={ready}>
         {blocks && scrolling ? (
           <TextScroll key={`s-${reading}-${size}-${leading}-${face}`} blocks={blocks} width={cardW} height={cardH} size={READER_SIZES[size] ?? 17} leading={LEADINGS[leading]} face={FACES[face]} start={start} onSpot={onSpot} turnRef={turnRef} stepRef={stepRef} />
         ) : blocks ? (
@@ -258,8 +278,9 @@ export default function ReaderStage(props: ReaderStageProps) {
         ) : pdf ? (
           <PdfPages key="pdf" pdf={pdf} width={cardW} height={cardH} start={start} onSpot={onSpot} turnRef={turnRef} />
         ) : (
-          <div className="rd-empty">There are no words in this document yet.</div>
+          <Said text="There are no words in this document yet." />
         )}
+        </Ready.Provider>
       </div>
 
       {/* Back to the book, while looking around. */}
@@ -519,7 +540,7 @@ function TextPages({ blocks, width, height, size, leading, face, start, onSpot, 
 
   const inner = useMemo(() => ({ __html: text ?? "" }), [text]);
   if (text === undefined) return <div className="rd-empty">Opening…</div>;
-  if (!text.trim()) return <div className="rd-empty">There are no words in this document yet.</div>;
+  if (!text.trim()) return <Said text="There are no words in this document yet." />;
   return (
     <div className="rd-window" style={{ left: 0, top: pad, width, height: h }}>
       <div
@@ -592,7 +613,7 @@ function PdfPages({ pdf, width, height, start, onSpot, turnRef }: PagedProps & {
   }, [doc, view, width, height]);
 
   if (doc === undefined) return <div className="rd-empty">Opening the PDF…</div>;
-  if (doc === null) return <div className="rd-empty">This PDF couldn&apos;t be opened here.</div>;
+  if (doc === null) return <Said text="This PDF couldn't be opened here." />;
   return (
     <div className="rd-pdf">
       <canvas ref={canvas} />
@@ -656,7 +677,7 @@ function TextScroll({ blocks, width, height, size, leading, face, start, onSpot,
   const pad = Math.round(Math.min(30, Math.max(20, width * 0.06)));
   const inner = useMemo(() => ({ __html: text ?? "" }), [text]);
   if (text === undefined) return <div className="rd-empty">Opening…</div>;
-  if (!text.trim()) return <div className="rd-empty">There are no words in this document yet.</div>;
+  if (!text.trim()) return <Said text="There are no words in this document yet." />;
   return (
     <div ref={box} className="rd-scroll" style={{ width, height }}>
       <div className="rd-flow rd-flow-scroll" style={{ padding: `${pad}px ${pad}px 90px`, fontSize: size, lineHeight: leading, fontFamily: face }} dangerouslySetInnerHTML={inner} />
@@ -693,7 +714,7 @@ function PdfScroll({ pdf, width, height, start, onSpot, turnRef, stepRef }: Page
   useScrollSpot(box, !!doc, start, onSpot, turnRef, stepRef);
   const pageW = width - 16;
   if (doc === undefined) return <div className="rd-empty">Opening the PDF…</div>;
-  if (doc === null) return <div className="rd-empty">This PDF couldn&apos;t be opened here.</div>;
+  if (doc === null) return <Said text="This PDF couldn't be opened here." />;
   return (
     <div ref={box} className="rd-scroll" style={{ width, height }}>
       <div style={{ padding: "8px 8px 90px", display: "flex", flexDirection: "column", gap: 10 }}>
