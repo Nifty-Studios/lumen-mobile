@@ -3,6 +3,7 @@
 // the words (or a PDF's own pages), remembers the spot (`lumen.reading`, on this phone) and
 // changes the look.
 
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, StyleSheet, View } from "react-native";
 import { Stack, router, useIsFocused, useLocalSearchParams } from "expo-router";
@@ -32,18 +33,23 @@ interface Prefs {
   size: number;
   leading: Leading;
   face: Face;
-  /** Turning pages sideways, or scrolling down. */
+  /** Scrolling down (the default) or turning pages sideways. Kept as `turning`: the old `flow`
+   * key was written with "pages" even when nobody chose it, so it is ignored. */
   flow: Flow;
+  /** Auto scroll's speed, 1 to 10. */
+  speed: number;
 }
 function readPrefs(): Prefs {
-  const out: Prefs = { size: 2, leading: "comfy", face: "serif", flow: "pages" };
+  const out: Prefs = { size: 2, leading: "comfy", face: "serif", flow: "scroll", speed: 3 };
   try {
     if (!prefs.exists) return out;
     const saved = JSON.parse(prefs.textSync()) as Partial<Prefs>;
     out.size = Math.max(0, Math.min(READER_SIZES.length - 1, Number(saved.size ?? 2)));
     if (saved.leading === "snug" || saved.leading === "airy") out.leading = saved.leading;
     if (saved.face === "sans") out.face = "sans";
-    if (saved.flow === "scroll") out.flow = "scroll";
+    const turning = (saved as { turning?: Flow }).turning;
+    if (turning === "pages") out.flow = "pages";
+    if (saved.speed) out.speed = Math.max(1, Math.min(10, Math.round(Number(saved.speed) || 3)));
   } catch {
     // Unreadable: the defaults.
   }
@@ -51,7 +57,8 @@ function readPrefs(): Prefs {
 }
 function writePrefs(next: Prefs) {
   try {
-    prefs.write(JSON.stringify(next));
+    const { flow, ...rest } = next;
+    prefs.write(JSON.stringify({ ...rest, turning: flow }));
   } catch {
     // Kept for this time only.
   }
@@ -192,6 +199,19 @@ export default function ReadScreen() {
       return next;
     });
   }, []);
+  const onSpeed = useCallback(async (sp: number) => {
+    setTypo((t) => {
+      const next = { ...t, speed: Math.max(1, Math.min(10, sp)) };
+      writePrefs(next);
+      return next;
+    });
+  }, []);
+  // The screen stays on while the book scrolls by itself.
+  const onAuto = useCallback(async (on: boolean) => {
+    if (on) await activateKeepAwakeAsync("lumen-auto-scroll").catch(() => {});
+    else deactivateKeepAwake("lumen-auto-scroll").catch(() => {});
+  }, []);
+  useEffect(() => () => void deactivateKeepAwake("lumen-auto-scroll").catch(() => {}), []);
   const onAmbient = useCallback(async (change: { scene?: SceneId | null; shuffle?: boolean; theme?: "system" | "light" | "dark" }) => void (await update(change)), [update]);
 
   const t = c.tokens;
@@ -248,6 +268,9 @@ export default function ReadScreen() {
           onTypo={onTypo}
           flow={flow}
           onFlow={onFlow}
+          speed={typo.speed}
+          onSpeed={onSpeed}
+          onAuto={onAuto}
           chosenScene={settings.scene}
           shuffle={settings.shuffle}
           mode={settings.theme}
@@ -259,7 +282,7 @@ export default function ReadScreen() {
         />
       ) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, round, scene, key, skyKey, motion, paused, colors, title, words, pdf, shownLook, size, leading, face, flow, settings.scene, settings.shuffle, settings.theme, insets.top, insets.bottom, readOnly, onSpot, friends, status, borrowedFrom],
+    [ready, round, scene, key, skyKey, motion, paused, colors, title, words, pdf, shownLook, size, leading, face, flow, typo.speed, settings.scene, settings.shuffle, settings.theme, insets.top, insets.bottom, readOnly, onSpot, friends, status, borrowedFrom],
   );
 
   return (

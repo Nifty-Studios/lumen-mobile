@@ -155,7 +155,7 @@ function DeleteAccount() {
     <View style={{ backgroundColor: c.hover, borderRadius: 18, padding: 16, marginTop: 22 }}>
       <Text style={{ color: c.tokens.danger, fontSize: 16, fontWeight: "600" }}>Delete your account</Text>
       <Text style={{ color: c.muted, fontSize: 13, lineHeight: 19, marginTop: 6 }}>
-        This deletes your account and everything saved with it online: your workspaces with their pages and files, your friends, notifications, links for Claude and
+        This deletes your account and everything saved with it online: your workspaces with their pages and files, your friends, notifications, links for AI assistants and
         your dictionary. People you share with lose access too. It can&apos;t be undone. To keep a copy, make a backup first.
       </Text>
       <TextInput
@@ -292,14 +292,14 @@ export function AiConnection() {
     try {
       const url = await lumen.account.createAiLink();
       setLinks(await lumen.account.aiLinks());
-      await Share.share({ message: url, title: "Lumen link for Claude" });
+      await Share.share({ message: url, title: "Lumen link for your AI assistant" });
     } catch {}
     setBusy(false);
   };
   return (
     <Section
-      title="Connect to Claude"
-      note="Make a private link that lets Claude read and help with your notes. In the Claude app, open Settings, then Connectors, choose Add custom connector and paste the link."
+      title="Connect to AI"
+      note="Make a private link that lets an AI assistant read and help with your notes. It works with any assistant that can add a connector (also called an MCP server), like Claude, ChatGPT, Gemini or Cursor. In Claude: Settings, then Connectors, then Add custom connector. In other apps, look for connectors or MCP servers and paste the link there. Keep the link to yourself: anyone who has it can reach your notes."
     >
       <Pressable disabled={busy} onPress={create} style={[styles.button, { backgroundColor: c.accent }]}>
         {busy ? <ActivityIndicator color={c.accentText} /> : <Icon name="link" size={17} color={c.accentText} />}

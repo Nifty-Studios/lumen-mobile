@@ -19,6 +19,7 @@ import { Icon } from "../components/Icon";
 import { ChoiceSheet, type Choice } from "../components/Sheets";
 import { newPage } from "./notes";
 import { SkyCard } from "../ambient/SkyCard";
+import { homeScroll } from "../lib/scrolling";
 import { sceneStaged } from "../ambient/SceneLayer";
 import { sceneHasView, sceneOf } from "@lumen/shared/scenes";
 import { weatherIcon } from "../ambient/weatherIcon";
@@ -511,7 +512,13 @@ export default function Home() {
         }
       />
       <View style={[styles.sheet, { backgroundColor: c.bg, shadowColor: "#000" }]}>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 10, paddingBottom: 90 }}>
+        <ScrollView
+          contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 10, paddingBottom: 90 }}
+          onScrollBeginDrag={homeScroll.start}
+          onMomentumScrollBegin={homeScroll.start}
+          onScrollEndDrag={homeScroll.end}
+          onMomentumScrollEnd={homeScroll.end}
+        >
           <WhatsNewCard />
           <UpdateCard />
           <AccountCard />

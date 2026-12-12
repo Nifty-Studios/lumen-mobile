@@ -13,7 +13,7 @@ const GROUPS: Record<string, { title: string; body: () => React.ReactNode }> = {
   location: { title: "Location & weather", body: () => <Location /> },
   calendar: { title: "Calendar & reminders", body: () => <CalendarSection /> },
   spelling: { title: "Spelling", body: () => <Spelling /> },
-  ai: { title: "Connect to Claude", body: () => <AiConnection /> },
+  ai: { title: "Connect to AI", body: () => <AiConnection /> },
   data: { title: "Backup & import", body: () => <Data /> },
   about: { title: "About Lumen", body: () => <About /> },
   credits: { title: "Acknowledgements", body: () => <Credits /> },

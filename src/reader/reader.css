@@ -548,13 +548,78 @@ body {
   column-fill: initial;
   columns: auto;
 }
-.rd-sheet {
+.rd-pdfpage {
   flex: none;
   border-radius: 4px;
   background: #fff;
   box-shadow: 0 8px 24px -14px rgba(0, 0, 0, 0.5);
   overflow: hidden;
 }
-.rd-sheet canvas {
+.rd-pdfpage canvas {
   display: block;
+}
+
+/* Auto scroll: the speed pill over the bottom of the book, and the speed steps in settings. */
+.rd-auto {
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--solid) 86%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 30px -18px var(--shadow);
+}
+.rd-auto-b {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: transparent;
+}
+.rd-auto-b:active {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.rd-auto-b:disabled {
+  opacity: 0.35;
+}
+.rd-auto-stop {
+  color: var(--accent-text);
+  background: var(--accent);
+}
+.rd-auto-l {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rd-speed {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 38px;
+}
+.rd-speed button {
+  flex: 1;
+  height: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.rd-speed button.on {
+  background: var(--accent);
 }

@@ -10,6 +10,7 @@ import { textOnSky } from "@lumen/shared/ambient";
 import SceneStage from "../stage/SceneStage";
 import { useAmbient } from "./AmbientProvider";
 import { useSceneLook } from "./SceneLayer";
+import { homeScroll } from "../lib/scrolling";
 
 /** Turns on remote debugging for the stage's webview in a release build (for testing on a phone). */
 const DEBUG = process.env.EXPO_PUBLIC_STAGE_DEBUG === "1";
@@ -30,7 +31,9 @@ export function StageLayer({ foot, top }: { foot: number; top: number }) {
     const sub = AppState.addEventListener("change", (s) => setAwake(s === "active"));
     return () => sub.remove();
   }, []);
-  const paused = !focused || !awake;
+  const [scrolling, setScrolling] = useState(false);
+  useEffect(() => homeScroll.subscribe(setScrolling), []);
+  const paused = !focused || !awake || scrolling;
 
   // The city behind the clock is busy: a tint of the sky's own darkness (or light) under the words.
   const light = textOnSky(theme.skyMid, theme.dark) !== "#1f2230";

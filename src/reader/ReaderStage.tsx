@@ -73,6 +73,10 @@ export interface ReaderStageProps {
   /** "pages": turned sideways one at a time; "scroll": one long column, scrolled up and down. */
   flow: "pages" | "scroll";
   onFlow: (flow: "pages" | "scroll") => Promise<void>;
+  /** Auto scroll's speed, 1 (slow) to 10, kept on the phone; and whether it is running. */
+  speed: number;
+  onSpeed: (speed: number) => Promise<void>;
+  onAuto: (on: boolean) => Promise<void>;
   /** The theme as chosen (not the shuffle's pick), whether it shuffles, and light or dark. */
   chosenScene: SceneId | null;
   shuffle: boolean;
@@ -123,6 +127,21 @@ export default function ReaderStage(props: ReaderStageProps) {
   const [scenery, setScenery] = useState(false);
   const [sizing, setSizing] = useState(false);
   const [spot, setSpot] = useState<{ view: number; views: number } | null>(null);
+  const speed = Math.max(1, Math.min(10, props.speed || 3));
+  const [autoOn, setAutoState] = useState(false);
+  // Auto scroll belongs to reading top to bottom: switching to side to side stops it.
+  const auto = autoOn && scrolling;
+  const setAuto = (on: boolean) => {
+    setAutoState(on);
+    void props.onAuto(on);
+  };
+  useEffect(() => {
+    if (!scrolling && autoOn) setAuto(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrolling]);
+  /** Auto scroll waits while a finger is on the book, and a moment after. */
+  const holdUntil = useRef(0);
+  const stepRef = useRef<(px: number) => boolean>(() => false);
 
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -167,10 +186,12 @@ export default function ReaderStage(props: ReaderStageProps) {
   // Swipes turn pages; a tap on either side of the card turns one; in the middle, the controls.
   const touch = useRef<{ x: number; y: number; t: number } | null>(null);
   const onTouchStart = (e: TouchEvent) => {
+    holdUntil.current = Infinity;
     const t = e.touches[0];
     if (t) touch.current = { x: t.clientX, y: t.clientY, t: Date.now() };
   };
   const onTouchEnd = (e: TouchEvent) => {
+    holdUntil.current = performance.now() + 1500;
     const from = touch.current;
     const t = e.changedTouches[0];
     touch.current = null;
@@ -193,6 +214,32 @@ export default function ReaderStage(props: ReaderStageProps) {
     else setChrome((c) => !c);
   };
 
+  // Auto scroll: a smooth crawl down the column. Speed 1 to 10, scaled by the text size so a
+  // line passes at about the same pace whatever the size.
+  useEffect(() => {
+    if (!auto || paused || scenery) return;
+    const perSecond = (4 + speed * 4) * ((READER_SIZES[size] ?? 17) / 17);
+    let last = performance.now();
+    let carry = 0;
+    let frame = 0;
+    const tick = (now: number) => {
+      const dt = Math.min(100, now - last);
+      last = now;
+      if (now >= holdUntil.current) {
+        carry += (perSecond * dt) / 1000;
+        const whole = Math.floor(carry);
+        if (whole >= 1) {
+          carry -= whole;
+          if (!stepRef.current(whole)) return setAuto(false);
+        }
+      } else carry = 0;
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, speed, paused, scenery, size]);
+
   const pct = spot && spot.views > 1 ? Math.round((spot.view / (spot.views - 1)) * 100) : 0;
 
   return (
@@ -203,11 +250,11 @@ export default function ReaderStage(props: ReaderStageProps) {
       {/* The book. */}
       <div className="rd-card" style={{ left: card.left, right: card.right, top: card.top, bottom: card.bottom }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {blocks && scrolling ? (
-          <TextScroll key={`s-${reading}-${size}-${leading}-${face}`} blocks={blocks} width={cardW} height={cardH} size={READER_SIZES[size] ?? 17} leading={LEADINGS[leading]} face={FACES[face]} start={start} onSpot={onSpot} turnRef={turnRef} />
+          <TextScroll key={`s-${reading}-${size}-${leading}-${face}`} blocks={blocks} width={cardW} height={cardH} size={READER_SIZES[size] ?? 17} leading={LEADINGS[leading]} face={FACES[face]} start={start} onSpot={onSpot} turnRef={turnRef} stepRef={stepRef} />
         ) : blocks ? (
           <TextPages key={`${reading}-${size}-${leading}-${face}`} blocks={blocks} width={cardW} height={cardH} size={READER_SIZES[size] ?? 17} leading={LEADINGS[leading]} face={FACES[face]} start={start} onSpot={onSpot} turnRef={turnRef} />
         ) : pdf && scrolling ? (
-          <PdfScroll key="pdf-s" pdf={pdf} width={cardW} height={cardH} start={start} onSpot={onSpot} turnRef={turnRef} />
+          <PdfScroll key="pdf-s" pdf={pdf} width={cardW} height={cardH} start={start} onSpot={onSpot} turnRef={turnRef} stepRef={stepRef} />
         ) : pdf ? (
           <PdfPages key="pdf" pdf={pdf} width={cardW} height={cardH} start={start} onSpot={onSpot} turnRef={turnRef} />
         ) : (
@@ -222,6 +269,24 @@ export default function ReaderStage(props: ReaderStageProps) {
         </button>
       )}
 
+      {/* While it scrolls by itself: the speed, a step slower or faster, and stop. */}
+      {auto && !scenery && (
+        <div className="rd-auto" style={{ bottom: card.bottom + 12 }}>
+          <button className="rd-auto-b" disabled={speed <= 1} onClick={() => void props.onSpeed(speed - 1)} aria-label="Slower">
+            <Glyph name="minus" size={16} />
+          </button>
+          <span className="rd-auto-l">
+            <Glyph name="gauge" size={15} /> {`Speed ${speed}`}
+          </span>
+          <button className="rd-auto-b" disabled={speed >= 10} onClick={() => void props.onSpeed(speed + 1)} aria-label="Faster">
+            <Glyph name="plus" size={16} />
+          </button>
+          <button className="rd-auto-b rd-auto-stop" onClick={() => setAuto(false)} aria-label="Stop auto scroll">
+            <Glyph name="pause" size={15} />
+          </button>
+        </div>
+      )}
+
       {/* The controls. */}
       <div className="rd-bar" style={{ paddingTop: top, height: top + bar }}>
         <button className="rd-round" onClick={() => void props.onBack()} aria-label="Back">
@@ -231,6 +296,11 @@ export default function ReaderStage(props: ReaderStageProps) {
           <div className="rd-name">{title}</div>
           {spot && spot.views > 1 && <div className="rd-where">{`Page ${spot.view + 1} of ${spot.views}`}</div>}
         </div>
+        {scrolling && (blocks || pdf) && (
+          <button className={`rd-round ${auto ? "rd-accent" : ""}`} onClick={() => setAuto(!auto)} aria-label={auto ? "Stop auto scroll" : "Auto scroll"}>
+            <Glyph name={auto ? "pause" : "play"} size={16} />
+          </button>
+        )}
         <button className="rd-round rd-together" onClick={() => void props.onTogether()} aria-label="Read together">
           {props.friends.length ? (
             <span className="rd-faces">
@@ -289,6 +359,27 @@ export default function ReaderStage(props: ReaderStageProps) {
                   <Glyph name="scroll-text" size={15} /> Scroll down
                 </button>
               </div>
+              {scrolling && (
+                <>
+                  <div className="rd-label">Auto scroll speed</div>
+                  <div className="rd-row">
+                    <button className="rd-chip" disabled={speed <= 1} onClick={() => void props.onSpeed(speed - 1)} aria-label="Slower">
+                      <Glyph name="minus" size={15} />
+                    </button>
+                    <div className="rd-speed">
+                      {Array.from({ length: 10 }, (_, i) => (
+                        <button key={i} className={i < speed ? "on" : ""} onClick={() => void props.onSpeed(i + 1)} aria-label={`Speed ${i + 1}`} />
+                      ))}
+                    </div>
+                    <button className="rd-chip" disabled={speed >= 10} onClick={() => void props.onSpeed(speed + 1)} aria-label="Faster">
+                      <Glyph name="plus" size={15} />
+                    </button>
+                  </div>
+                  <button className={`rd-seg ${auto ? "on" : ""}`} onClick={() => (setAuto(!auto), setSizing(false))}>
+                    <Glyph name={auto ? "pause" : "play"} size={15} /> {auto ? "Stop auto scroll" : "Start auto scroll"}
+                  </button>
+                </>
+              )}
             </>
           )}
           {blocks && (
@@ -376,6 +467,8 @@ interface PagedProps {
   start: number;
   onSpot: (view: number, views: number) => void;
   turnRef: React.MutableRefObject<(by: number) => void>;
+  /** Scrolled columns: moves down by some pixels, false once at the end (for auto scroll). */
+  stepRef?: React.MutableRefObject<(px: number) => boolean>;
 }
 
 /** Lumen's text laid out in pages: CSS columns one card wide, slid sideways a page at a time. */
@@ -508,7 +601,7 @@ function PdfPages({ pdf, width, height, start, onSpot, turnRef }: PagedProps & {
 }
 
 /** Where a scrolled column is, as a fraction, and as "screens" for the page count. */
-function useScrollSpot(box: React.RefObject<HTMLDivElement | null>, ready: boolean, start: number, onSpot: (view: number, views: number) => void, turnRef: PagedProps["turnRef"]) {
+function useScrollSpot(box: React.RefObject<HTMLDivElement | null>, ready: boolean, start: number, onSpot: (view: number, views: number) => void, turnRef: PagedProps["turnRef"], stepRef?: PagedProps["stepRef"]) {
   const placed = useRef(false);
   useLayoutEffect(() => {
     const el = box.current;
@@ -537,10 +630,19 @@ function useScrollSpot(box: React.RefObject<HTMLDivElement | null>, ready: boole
     };
   }, [ready, box, onSpot]);
   turnRef.current = (by) => box.current?.scrollBy({ top: by * (box.current.clientHeight - 60), behavior: "smooth" });
+  if (stepRef)
+    stepRef.current = (px) => {
+      const el = box.current;
+      if (!el) return false;
+      const max = el.scrollHeight - el.clientHeight;
+      if (el.scrollTop >= max - 1) return false;
+      el.scrollTop = Math.min(max, el.scrollTop + px);
+      return true;
+    };
 }
 
 /** Lumen's text as one long column, read by scrolling down. */
-function TextScroll({ blocks, width, height, size, leading, face, start, onSpot, turnRef }: PagedProps & { blocks: PartialBlock[]; size: number; leading: number; face: string }) {
+function TextScroll({ blocks, width, height, size, leading, face, start, onSpot, turnRef, stepRef }: PagedProps & { blocks: PartialBlock[]; size: number; leading: number; face: string }) {
   const [text, setText] = useState<string>();
   useEffect(() => {
     let live = true;
@@ -550,7 +652,7 @@ function TextScroll({ blocks, width, height, size, leading, face, start, onSpot,
     };
   }, [blocks]);
   const box = useRef<HTMLDivElement>(null);
-  useScrollSpot(box, text !== undefined, start, onSpot, turnRef);
+  useScrollSpot(box, text !== undefined, start, onSpot, turnRef, stepRef);
   const pad = Math.round(Math.min(30, Math.max(20, width * 0.06)));
   const inner = useMemo(() => ({ __html: text ?? "" }), [text]);
   if (text === undefined) return <div className="rd-empty">Opening…</div>;
@@ -563,7 +665,7 @@ function TextScroll({ blocks, width, height, size, leading, face, start, onSpot,
 }
 
 /** A PDF's pages one under another, each drawn when it comes near the screen. */
-function PdfScroll({ pdf, width, height, start, onSpot, turnRef }: PagedProps & { pdf: string }) {
+function PdfScroll({ pdf, width, height, start, onSpot, turnRef, stepRef }: PagedProps & { pdf: string }) {
   const [doc, setDoc] = useState<PdfDoc | null>();
   const [ratio, setRatio] = useState(1.414);
   useEffect(() => {
@@ -588,7 +690,7 @@ function PdfScroll({ pdf, width, height, start, onSpot, turnRef }: PagedProps & 
     };
   }, [pdf]);
   const box = useRef<HTMLDivElement>(null);
-  useScrollSpot(box, !!doc, start, onSpot, turnRef);
+  useScrollSpot(box, !!doc, start, onSpot, turnRef, stepRef);
   const pageW = width - 16;
   if (doc === undefined) return <div className="rd-empty">Opening the PDF…</div>;
   if (doc === null) return <div className="rd-empty">This PDF couldn&apos;t be opened here.</div>;
@@ -640,7 +742,7 @@ function PdfSheet({ doc, index, width, height, root }: { doc: PdfDoc; index: num
     };
   }, [near, doc, index, width]);
   return (
-    <div ref={holder} className="rd-sheet" style={{ width, height }}>
+    <div ref={holder} className="rd-pdfpage" style={{ width, height }}>
       <canvas ref={canvas} style={{ width, height }} />
     </div>
   );

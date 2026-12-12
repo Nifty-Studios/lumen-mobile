@@ -41,7 +41,7 @@ export default function SettingsHome() {
       ...(user ? [{ key: "friends", icon: "users" as IconName, title: "Friends", note: "Share and read together", go: () => router.push("/friends") }] : []),
     ],
     [
-      ...(user ? [{ key: "ai", icon: "wand-sparkles" as IconName, title: "Connect to Claude", note: "Let Claude help with your notes", go: open("ai") }] : []),
+      ...(user ? [{ key: "ai", icon: "wand-sparkles" as IconName, title: "Connect to AI", note: "Claude, ChatGPT and other assistants", go: open("ai") }] : []),
       { key: "data", icon: "package", title: "Backup & import", note: "Save a copy, or bring notes in", go: open("data") },
       { key: "about", icon: "info", title: "About Lumen", note: `Version ${Application.nativeApplicationVersion ?? ""}`, go: open("about") },
     ],
