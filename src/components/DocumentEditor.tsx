@@ -102,7 +102,7 @@ interface Props {
 }
 
 type Tab = "home" | "insert" | "layout" | "view";
-type Pop = null | "style" | "font" | "size" | "color" | "highlight" | "table" | "link" | "spacing" | "margins" | "pagesize" | "words";
+type Pop = null | "more" | "style" | "font" | "size" | "color" | "highlight" | "table" | "link" | "spacing" | "margins" | "pagesize" | "words";
 type LumenEditor = BlockNoteEditor<typeof lumenSchema.blockSchema, typeof lumenSchema.inlineContentSchema, typeof lumenSchema.styleSchema>;
 type AnyBlock = LumenEditor["document"][number];
 
@@ -509,32 +509,14 @@ export default function DocumentEditor(props: Props) {
           ))}
         </div>
         <div className="dk-tools">
+          {/* Each tab shows what's used every day; the rest of it is under More. */}
           {tab === "home" && (
             <>
               <B label="Style" act={() => setPop(pop === "style" ? null : "style")} text={<>{styleName}<span dangerouslySetInnerHTML={svg("chevron-down", 13)} /></>} wide />
-              <B label="Font" act={() => setPop(pop === "font" ? null : "font")} text={<span style={{ fontFamily: fontStack(font) }}>{font === "Default" ? "Font" : font}</span>} wide />
-              <B label="Text size" act={() => setPop(pop === "size" ? null : "size")} text={String(sizeNow)} />
-              <B icon="a-arrow-up" label="Bigger text" act={() => stepSize(1)} />
-              <B icon="a-arrow-down" label="Smaller text" act={() => stepSize(-1)} />
-              <Sep />
               <B icon="bold" label="Bold" on={!!styles.bold} act={() => toggle("bold")} />
               <B icon="italic" label="Italic" on={!!styles.italic} act={() => toggle("italic")} />
               <B icon="underline" label="Underline" on={!!styles.underline} act={() => toggle("underline")} />
-              <B icon="strikethrough" label="Strikethrough" on={!!styles.strike} act={() => toggle("strike")} />
-              <B icon="baseline" label="Text colour" on={!!styles.textColor} act={() => setPop(pop === "color" ? null : "color")} />
-              <B icon="highlighter" label="Highlight" on={!!styles.backgroundColor} act={() => setPop(pop === "highlight" ? null : "highlight")} />
-              <B icon="remove-formatting" label="Clear formatting" act={() => run(() => Object.keys(styles).length && editor.removeStyles(styles as never))} />
-              <Sep />
-              <B icon="text-align-start" label="Align left" on={alignment === "left"} act={() => align("left")} />
-              <B icon="text-align-center" label="Centre" on={alignment === "center"} act={() => align("center")} />
-              <B icon="text-align-end" label="Align right" on={alignment === "right"} act={() => align("right")} />
-              <B icon="text-align-justify" label="Justify" on={alignment === "justify"} act={() => align("justify")} />
-              <Sep />
               <B icon="list" label="Bullets" on={first?.type === "bulletListItem"} act={() => toggleList("bulletListItem")} />
-              <B icon="list-ordered" label="Numbering" on={first?.type === "numberedListItem"} act={() => toggleList("numberedListItem")} />
-              <B icon="list-checks" label="Checklist" on={first?.type === "checkListItem"} act={() => toggleList("checkListItem")} />
-              <B icon="list-indent-increase" label="Indent" disabled={!can || !indentable} act={() => run(() => editor.nestBlock())} />
-              <B icon="list-indent-decrease" label="Outdent" disabled={!can || !indentable} act={() => run(() => editor.unnestBlock())} />
             </>
           )}
           {tab === "insert" && (
@@ -542,47 +524,22 @@ export default function DocumentEditor(props: Props) {
               <B icon="table" label="Table" text="Table" act={() => setPop(pop === "table" ? null : "table")} />
               <B icon="image" label="Picture" text="Picture" act={() => void addPicture()} />
               <B icon="link" label="Link" text="Link" act={() => setPop(pop === "link" ? null : "link")} />
-              <B icon="square-dashed-bottom" label="Page break" text="Page break" act={() => insert([{ type: "pageBreak" }, { type: "paragraph" }])} />
-              <B icon="separator-horizontal" label="Line" text="Line" act={() => insert([{ type: "divider" }, { type: "paragraph" }])} />
-              <B icon="list-tree" label="Contents" text="Contents" act={() => insert([{ type: "toc" }, { type: "paragraph" }])} />
-              <B icon="text-quote" label="Quote" text="Quote" act={() => setType("quote")} />
-              <B icon="lightbulb" label="Box" text="Box" act={() => insert([{ type: "callout" }])} />
-              <B
-                icon="calendar"
-                label="Today's date"
-                text="Date"
-                act={() => run(() => editor.insertInlineContent(new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) as never))}
-              />
             </>
           )}
           {tab === "layout" && (
             <>
               <B icon="file" label="Page size" text={sheet.name} act={() => setPop(pop === "pagesize" ? null : "pagesize")} />
-              <B icon="rotate-ccw" label="Turn the page" text={layout.landscape ? "Landscape" : "Portrait"} act={() => void props.onLayout({ landscape: !layout.landscape })} disabled={!can} />
               <B icon="panel-top" label="Margins" text="Margins" act={() => setPop(pop === "margins" ? null : "margins")} />
-              <B icon="rows-3" label="Line spacing" text={`Spacing ${layout.lineHeight}`} act={() => setPop(pop === "spacing" ? null : "spacing")} />
-              <B icon="hash" label="Page numbers" text={layout.pageNumbers ? "Page numbers on" : "Page numbers off"} on={layout.pageNumbers} act={() => void props.onLayout({ pageNumbers: !layout.pageNumbers })} disabled={!can} />
             </>
           )}
           {tab === "view" && (
             <>
               <B icon="smartphone" label="Fit to phone" text="Fit to phone" on={view === "phone"} act={() => void props.onView("phone", zoom)} disabled={false} />
               <B icon="file-text" label="Whole page" text="Whole page" on={view === "print"} act={() => void props.onView("print", zoom)} disabled={false} />
-              {view === "print" && (
-                <>
-                  <B icon="zoom-out" label="Zoom out" act={() => void props.onView("print", Math.max(60, zoom - 20))} disabled={false} />
-                  <B label="Zoom" text={`${zoom}%`} act={() => void props.onView("print", 100)} disabled={false} />
-                  <B icon="zoom-in" label="Zoom in" act={() => void props.onView("print", Math.min(260, zoom + 20))} disabled={false} />
-                </>
-              )}
-              <Sep />
-              <B icon="file" label="White paper" text="White paper" on={paper} act={() => void props.onPaper(true)} disabled={false} />
-              <B icon="sparkles" label="On the theme" text="On the theme" on={!paper} act={() => void props.onPaper(false)} disabled={false} />
-              <Sep />
-              <B icon="letters" label="Word count" text="Word count" act={() => setPop(pop === "words" ? null : "words")} disabled={false} />
-              <B icon="book-open" label="Read" text="Read" act={() => (flush(), void props.onRead())} disabled={false} />
             </>
           )}
+          <span className="dk-gap" />
+          <B label="More options" on={pop === "more"} act={() => setPop(pop === "more" ? null : "more")} text={<>More<span dangerouslySetInnerHTML={svg("chevron-down", 13)} /></>} disabled={false} />
         </div>
       </div>
 
@@ -629,6 +586,70 @@ export default function DocumentEditor(props: Props) {
       {pop && <div className="dk-scrim" {...tap(close)} />}
       {pop && (
         <div className="dk-pop" style={{ top: top + RIBBON_BOTTOM, maxHeight: Math.max(200, vv.h - top - RIBBON_BOTTOM - 16) }}>
+          {pop === "more" && tab === "home" && (
+            <>
+              <div className="dk-pop-title">Text</div>
+              <Row icon="type" label="Font" hint={font === "Default" ? "Phone's font" : font} act={() => setPop("font")} disabled={!can} />
+              <Row icon="ruler" label="Text size" hint={String(sizeNow)} act={() => setPop("size")} disabled={!can} />
+              <Row icon="a-arrow-up" label="Bigger text" act={() => (stepSize(1), close())} disabled={!can} />
+              <Row icon="a-arrow-down" label="Smaller text" act={() => (stepSize(-1), close())} disabled={!can} />
+              <Row icon="strikethrough" label="Strikethrough" on={!!styles.strike} act={() => (toggle("strike"), close())} disabled={!can} />
+              <Row icon="baseline" label="Text colour" act={() => setPop("color")} disabled={!can} />
+              <Row icon="highlighter" label="Highlight" act={() => setPop("highlight")} disabled={!can} />
+              <Row icon="remove-formatting" label="Clear formatting" act={() => (run(() => Object.keys(styles).length && editor.removeStyles(styles as never)), close())} disabled={!can} />
+              <div className="dk-pop-title">Paragraph</div>
+              <Row icon="text-align-start" label="Align left" on={alignment === "left"} act={() => (align("left"), close())} disabled={!can} />
+              <Row icon="text-align-center" label="Centre" on={alignment === "center"} act={() => (align("center"), close())} disabled={!can} />
+              <Row icon="text-align-end" label="Align right" on={alignment === "right"} act={() => (align("right"), close())} disabled={!can} />
+              <Row icon="text-align-justify" label="Justify" on={alignment === "justify"} act={() => (align("justify"), close())} disabled={!can} />
+              <Row icon="list-ordered" label="Numbering" on={first?.type === "numberedListItem"} act={() => (toggleList("numberedListItem"), close())} disabled={!can} />
+              <Row icon="list-checks" label="Checklist" on={first?.type === "checkListItem"} act={() => (toggleList("checkListItem"), close())} disabled={!can} />
+              <Row icon="list-indent-increase" label="Indent" act={() => (run(() => editor.nestBlock()), close())} disabled={!can || !indentable} />
+              <Row icon="list-indent-decrease" label="Outdent" act={() => (run(() => editor.unnestBlock()), close())} disabled={!can || !indentable} />
+            </>
+          )}
+          {pop === "more" && tab === "insert" && (
+            <>
+              <div className="dk-pop-title">Insert</div>
+              <Row icon="square-dashed-bottom" label="Page break" act={() => (insert([{ type: "pageBreak" }, { type: "paragraph" }]), close())} disabled={!can} />
+              <Row icon="separator-horizontal" label="Line" act={() => (insert([{ type: "divider" }, { type: "paragraph" }]), close())} disabled={!can} />
+              <Row icon="list-tree" label="Contents" act={() => (insert([{ type: "toc" }, { type: "paragraph" }]), close())} disabled={!can} />
+              <Row icon="text-quote" label="Quote" act={() => (setType("quote"), close())} disabled={!can} />
+              <Row icon="lightbulb" label="Box" act={() => (insert([{ type: "callout" }]), close())} disabled={!can} />
+              <Row
+                icon="calendar"
+                label="Today's date"
+                act={() => (run(() => editor.insertInlineContent(new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) as never)), close())}
+                disabled={!can}
+              />
+            </>
+          )}
+          {pop === "more" && tab === "layout" && (
+            <>
+              <div className="dk-pop-title">Layout</div>
+              <Row icon="rotate-ccw" label="Orientation" hint={layout.landscape ? "Landscape" : "Portrait"} act={() => (void props.onLayout({ landscape: !layout.landscape }), close())} disabled={!can} />
+              <Row icon="rows-3" label="Line spacing" hint={String(layout.lineHeight)} act={() => setPop("spacing")} disabled={!can} />
+              <Row icon="hash" label="Page numbers" hint={layout.pageNumbers ? "On" : "Off"} act={() => (void props.onLayout({ pageNumbers: !layout.pageNumbers }), close())} disabled={!can} />
+            </>
+          )}
+          {pop === "more" && tab === "view" && (
+            <>
+              {view === "print" && (
+                <>
+                  <div className="dk-pop-title">{`Zoom · ${zoom}%`}</div>
+                  <Row icon="zoom-in" label="Zoom in" act={() => void props.onView("print", Math.min(260, zoom + 20))} />
+                  <Row icon="zoom-out" label="Zoom out" act={() => void props.onView("print", Math.max(60, zoom - 20))} />
+                  <Row icon="file-text" label="Back to 100%" act={() => (void props.onView("print", 100), close())} />
+                </>
+              )}
+              <div className="dk-pop-title">Page</div>
+              <Row icon="file" label="White paper" on={paper} act={() => (void props.onPaper(true), close())} />
+              <Row icon="sparkles" label="On the theme" on={!paper} act={() => (void props.onPaper(false), close())} />
+              <div className="dk-pop-title">Document</div>
+              <Row icon="letters" label="Word count" act={() => setPop("words")} />
+              <Row icon="book-open" label="Read" act={() => (close(), flush(), void props.onRead())} />
+            </>
+          )}
           {pop === "style" && (
             <>
               <div className="dk-pop-title">Styles</div>
@@ -794,14 +815,16 @@ function B({ icon, label, on, act, disabled, text, wide }: { icon?: IconName; la
   );
 }
 
-const Sep = () => <span className="dk-sep" />;
 
 /** A row in a list that opens from the ribbon. */
-function Row({ label, on, act, style, hint }: { label: ReactNode; on?: boolean; act: () => void; style?: CSSProperties; hint?: string }) {
+function Row({ label, on, act, style, hint, icon, disabled }: { label: ReactNode; on?: boolean; act: () => void; style?: CSSProperties; hint?: string; icon?: IconName; disabled?: boolean }) {
   const tap = useTap();
   return (
-    <button type="button" className={`dk-row ${on ? "on" : ""}`} style={style} {...tap(act)}>
-      <span>{label}</span>
+    <button type="button" className={`dk-row ${on ? "on" : ""}`} style={style} disabled={disabled} {...tap(act)}>
+      <span className="dk-row-l">
+        {icon && <span className="dk-i" dangerouslySetInnerHTML={svg(icon, 18)} />}
+        {label}
+      </span>
       {hint ? <span className="dk-hint">{hint}</span> : on ? <span dangerouslySetInnerHTML={svg("check", 16)} /> : null}
     </button>
   );
@@ -993,6 +1016,11 @@ const css = `
   .dk-pop-title { padding: 6px 10px 8px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
   .dk-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 11px 12px; border: 0; border-radius: 14px; background: transparent; color: var(--text); font-size: 15px; text-align: left; }
   .dk-row.on { color: var(--accent); }
+  .dk-row:disabled { opacity: .4; }
+  .dk-row-l { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .dk-row-l .dk-i { display: grid; place-items: center; color: var(--muted); }
+  .dk-row.on .dk-row-l .dk-i { color: var(--accent); }
+  .dk-gap { flex: 1; min-width: 4px; }
   .dk-row:active { background: var(--hover); }
   .dk-hint { color: var(--muted); font-size: 13px; }
   .dk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; padding: 2px; }
