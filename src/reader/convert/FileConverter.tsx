@@ -37,13 +37,46 @@ export default function FileConverter({ name, data, title, colors, still, onDone
   const [progress, setProgress] = useState<ConvertProgress>();
   const started = useRef(false);
 
+  // The webview opens while the screen around it is still settling (the header going away), so
+  // its size changes in the first moments and a centred loader would jump. It shows once the
+  // size has held still, and the work waits for that, so the first frame is already in place.
+  const [ready, setReady] = useState(false);
+  const settled = useRef<Promise<void>>(null as unknown as Promise<void>);
+  if (!settled.current) {
+    settled.current = new Promise<void>((resolve) => {
+      let t = 0;
+      let size = "";
+      const check = () => {
+        const now = `${window.innerWidth}x${window.innerHeight}`;
+        if (now !== size || window.innerHeight < 50) {
+          size = now;
+          clearTimeout(t);
+          t = window.setTimeout(check, 140);
+          return;
+        }
+        removeEventListener("resize", poke);
+        resolve();
+      };
+      const poke = () => {
+        clearTimeout(t);
+        t = window.setTimeout(check, 140);
+      };
+      addEventListener("resize", poke);
+      poke();
+    });
+  }
+  useEffect(() => {
+    void settled.current.then(() => setReady(true));
+  }, []);
+
   useEffect(() => {
     if (started.current) return;
     started.current = true;
     void (async () => {
       try {
-        // Let the loader draw before the work takes the thread.
-        await new Promise((r) => setTimeout(r, 60));
+        // Let the loader settle and draw before the work takes the thread.
+        await settled.current;
+        await new Promise((r) => setTimeout(r, 80));
         const bytes = Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
         const base = name.replace(/\.[^.]+$/, "");
         if (/\.docx$/i.test(name)) {
@@ -75,7 +108,7 @@ export default function FileConverter({ name, data, title, colors, still, onDone
   } as CSSProperties;
 
   return (
-    <div style={{ ...vars, position: "fixed", inset: 0, display: "grid", placeItems: "center", color: colors.text, fontFamily: "system-ui, Roboto, sans-serif", textAlign: "center", padding: 24 }}>
+    <div style={{ ...vars, position: "fixed", inset: 0, display: "grid", placeItems: "center", color: colors.text, fontFamily: "system-ui, Roboto, sans-serif", textAlign: "center", padding: 24, boxSizing: "border-box", opacity: ready ? 1 : 0, transition: "opacity 220ms ease" }}>
       <style>{`${EDITOR_FONT_CSS} html,body,#root{margin:0;height:100%;background:transparent;overflow:hidden}`}</style>
       <div role="status" aria-live="polite" style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
         <LiftingWords size={210} still={still} />

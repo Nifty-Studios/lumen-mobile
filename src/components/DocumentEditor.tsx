@@ -26,6 +26,23 @@ const SAVE_DELAY = 300;
 const MAX_IMAGE_SIDE = 1600;
 /** CSS pixels in an inch, as Word and the desktop count them. */
 const PX = 96;
+/** Whether a CSS colour (hex or rgb) is light, i.e. text meant for a dark background. */
+function isLightColor(c: string): boolean {
+  let r = 0, g = 0, b = 0;
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})/i.exec(c.trim());
+  if (hex) {
+    const h = hex[1]!.length === 3 ? hex[1]!.replace(/./g, "$&$&") : hex[1]!;
+    [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+  } else {
+    const m = c.match(/[\d.]+/g);
+    if (!m || m.length < 3) return false;
+    [r, g, b] = m.slice(0, 3).map(Number) as [number, number, number];
+  }
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140;
+}
+
+/** Fitted to the phone: px per point of text size (12pt → 14px). */
+const PHONE_PX = 1.17;
 
 export interface DocumentEditorRef extends DOMImperativeFactory {
   flush: () => void;
@@ -214,6 +231,7 @@ export default function DocumentEditor(props: Props) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const [words, setWords] = useState(0);
   const [pages, setPages] = useState(1);
+  const [breakCount, setBreakCount] = useState(0);
   const sheet = sheetOf(layout.size, layout.landscape);
   const pageW = Math.round(sheet.w * PX);
   const pageH = Math.round(sheet.h * PX);
@@ -230,14 +248,58 @@ export default function DocumentEditor(props: Props) {
     else {
       // Fitted to the phone: as many pages as the words would fill on paper.
       const perPage = Math.max(150, Math.round(((sheet.w - layout.margins.left - layout.margins.right) * (sheet.h - layout.margins.top - layout.margins.bottom) * 72 * 72) / ((layout.fontSize * layout.fontSize * layout.lineHeight * 1.2) * 5.4)));
-      setPages(Math.max(1, Math.ceil(((text.match(/\S+/g) ?? []).length || 1) / perPage)));
+      const breaks = sheetRef.current?.querySelectorAll('[data-content-type="pageBreak"]').length ?? 0;
+      setPages(Math.max(1, Math.ceil(((text.match(/\S+/g) ?? []).length || 1) / perPage)) + breaks);
     }
   };
   useEffect(() => {
     const t = setTimeout(count, 120);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, layout.size, layout.landscape, layout.fontSize, layout.lineHeight]);
+  }, [view, layout.size, layout.landscape, layout.fontSize, layout.lineHeight, breakCount]);
+
+  // ---- page breaks: on the whole page, what follows a break starts at the top of the next page,
+  // as in Word. Each break grows to fill the rest of its page (measured in order, since each one
+  // moves the ones after it). Fitted to the phone, a break is a short gap between pages.
+  const paginate = () => {
+    const el = sheetRef.current;
+    if (!el) return;
+    const list = Array.from(el.querySelectorAll<HTMLElement>('[data-content-type="pageBreak"]'));
+    setBreakCount((n) => (n === list.length ? n : list.length));
+    for (const b of list) b.style.height = "";
+    if (view !== "print") return;
+    const topMargin = layout.margins.top * PX;
+    for (const b of list) {
+      let y = 0;
+      let n: HTMLElement | null = b;
+      while (n && n !== el) {
+        y += n.offsetTop;
+        n = n.offsetParent as HTMLElement | null;
+      }
+      const next = (Math.floor(y / pageH) + 1) * pageH + topMargin;
+      b.style.height = `${Math.max(22, next - y)}px`;
+    }
+    setPages(Math.max(1, Math.ceil(el.scrollHeight / pageH)));
+  };
+  const paginateRef = useRef(paginate);
+  paginateRef.current = paginate;
+  useEffect(() => {
+    let frame = 0;
+    const soon = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => paginateRef.current());
+    };
+    soon();
+    const off = editor.onChange(soon);
+    // Pictures change the height of what's above a break once they load.
+    const el = sheetRef.current;
+    el?.addEventListener("load", soon, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      (off as (() => void) | undefined)?.();
+      el?.removeEventListener("load", soon, true);
+    };
+  }, [editor, view, pageH, layout.margins.top]);
 
   // ---- the desk: fitting the page to the phone ----
   const [vw, setVw] = useState(() => window.innerWidth);
@@ -361,7 +423,10 @@ export default function DocumentEditor(props: Props) {
   };
 
   // ---- colors ----
-  const ink = paper ? "#1d1d1f" : colors.text;
+  // The words keep a document's own colours, as in Word: near-black, or near-white on dark glass,
+  // never the theme's tinted text (that is for Lumen's own buttons and menus).
+  const darkSheet = !paper && isLightColor(colors.text);
+  const ink = darkSheet ? "#ededef" : "#1d1d1f";
   const desk = paper ? (dark ? "#26272c" : "#e6e7eb") : "transparent";
   const sheetBg = paper ? "#ffffff" : colors.glass;
   const vars = {
@@ -379,19 +444,21 @@ export default function DocumentEditor(props: Props) {
     "--danger": colors.danger,
     "--bg": colors.bg,
     "--ink": ink,
-    "--ink-faint": paper ? "#9a9aa0" : colors.faint,
+    "--ink-faint": darkSheet ? "#8c8c92" : "#9a9aa0",
     "--desk": desk,
     "--sheet": sheetBg,
     "--doc-font": fontStack(layout.font),
-    "--doc-size": `${(layout.fontSize * 4) / 3}px`,
-    "--doc-leading": String(Math.max(1, layout.lineHeight) * 1.25),
+    // The whole page shows true sizes (1pt = 4/3 px, then zoomed). Fitted to the phone, the text
+    // is compact like Word's mobile view: 12pt comes out at about 14px, not 16.
+    "--doc-size": view === "phone" ? `${(layout.fontSize * PHONE_PX).toFixed(1)}px` : `${(layout.fontSize * 4) / 3}px`,
+    "--doc-leading": String(Math.max(1, layout.lineHeight) * (view === "phone" ? 1.18 : 1.25)),
   };
   const fitSizes =
     view === "phone"
       ? sizes
           .map((v) => {
             const pt = Number(v) || 12;
-            const px = Math.min(34, 16 * Math.pow(pt / 12, pt > 12 ? 0.55 : 1));
+            const px = Math.min(26, 12 * PHONE_PX * Math.pow(pt / 12, pt > 12 ? 0.55 : 1));
             return `.dk-desk.phone [data-size="${CSS.escape(v)}"]{font-size:${px.toFixed(1)}px !important}`;
           })
           .join("")
@@ -404,7 +471,7 @@ export default function DocumentEditor(props: Props) {
   const sheetStyle: CSSProperties =
     view === "print"
       ? { width: pageW, minHeight: pageH, padding: `${margins.top * PX}px ${margins.right * PX}px ${margins.bottom * PX}px ${margins.left * PX}px`, zoom: scale }
-      : { width: "auto", minHeight: "calc(100vh - 160px)", padding: "26px 20px 40px" };
+      : { width: "auto", minHeight: "calc(100vh - 160px)", padding: "18px 16px 36px" };
   const breaks = view === "print" ? Math.max(0, pages - 1) : 0;
 
   return (
@@ -838,7 +905,7 @@ const css = `
   *, *:focus, *:focus-visible { outline: none !important; }
   ::selection { background: var(--selection); }
   button { font: inherit; color: inherit; }
-  .dk { position: fixed; left: 0; right: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: system-ui, Roboto, sans-serif; }
+  .dk { position: fixed; left: 0; right: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: system-ui, Roboto, sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
   .dk-top { position: relative; flex: none; height: 54px; z-index: 20; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 6px;
     background: var(--bg); }
@@ -850,12 +917,17 @@ const css = `
   .dk-title::placeholder { color: var(--faint); }
   .dk-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 
-  .dk-desk { flex: 1; overflow: auto; background: var(--desk); padding: 10px 8px 0; -webkit-overflow-scrolling: touch; }
+  .dk-desk { flex: 1; overflow: auto; background: var(--desk); padding: 8px 6px 0; -webkit-overflow-scrolling: touch; }
   .dk-desk.print { padding-top: 12px; }
   .dk-zoom { margin: 0 auto; }
   .dk-sheet { position: relative; box-sizing: border-box; margin: 0 auto; border-radius: 3px; background: var(--sheet); color: var(--ink);
     box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 14px 34px -18px rgba(0,0,0,.45); }
-  .dk-desk.phone .dk-sheet { border-radius: 14px; }
+  .dk-desk.phone .dk-sheet { border-radius: 12px; }
+  .dk-desk.phone .dk-start { top: 20px; left: 16px; }
+  .dk-desk.phone [data-content-type="heading"] h1 { font-size: 1.45em; }
+  .dk-desk.phone [data-content-type="heading"] h2 { font-size: 1.25em; }
+  .dk-desk.phone [data-content-type="heading"] h3 { font-size: 1.1em; }
+  .dk-desk.phone .bn-block-content { padding: 1px 0; }
   .dk-sheet.theme { -webkit-backdrop-filter: blur(24px) saturate(1.25); backdrop-filter: blur(24px) saturate(1.25); }
   .dk-start { position: absolute; top: 28px; left: 20px; pointer-events: none; color: var(--ink-faint); font-family: var(--doc-font); font-size: var(--doc-size); }
   .dk-break { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); pointer-events: none; }
@@ -879,7 +951,9 @@ const css = `
   .dk-sheet [data-content-type="checkListItem"] input[type="checkbox"] { accent-color: var(--accent); }
   .dk-sheet table { border-collapse: collapse; }
   .dk-sheet table td, .dk-sheet table th { border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent) !important; padding: 4px 6px; background: transparent; }
-  .dk-sheet [data-content-type="pageBreak"] { height: 22px; display: grid; place-items: center; }
+  .dk-sheet [data-content-type="pageBreak"] { box-sizing: border-box; height: 22px; display: grid; place-items: center; }
+  .dk-desk.print [data-content-type="pageBreak"] { align-content: start; }
+  .dk-desk.phone [data-content-type="pageBreak"] { height: 30px; margin: 14px -16px; background: var(--desk); }
   .dk-sheet [data-content-type="pageBreak"] > * { display: none; }
   .dk-sheet [data-content-type="pageBreak"]::after { content: "Page break"; font: 10px system-ui, Roboto, sans-serif; letter-spacing: .12em; text-transform: uppercase;
     color: var(--ink-faint); padding: 1px 10px; border-top: 1px dashed currentColor; width: 100%; text-align: center; }
