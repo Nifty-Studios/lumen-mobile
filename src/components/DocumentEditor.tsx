@@ -979,9 +979,9 @@ const css = `
     box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 14px 34px -18px rgba(0,0,0,.45); }
   .dk-desk.phone .dk-sheet { border-radius: 12px; }
   .dk-desk.phone .dk-start { top: 20px; left: 16px; }
-  .dk-desk.phone [data-content-type="heading"] h1 { font-size: 1.4em; line-height: 1.25; }
-  .dk-desk.phone [data-content-type="heading"] h2 { font-size: 1.22em; line-height: 1.3; }
-  .dk-desk.phone [data-content-type="heading"] h3 { font-size: 1.08em; line-height: 1.35; }
+  .dk-desk.phone [data-content-type="heading"] { --level: 1.4em; padding-top: 10px; line-height: 1.3; }
+  .dk-desk.phone [data-content-type="heading"][data-level="2"] { --level: 1.2em; }
+  .dk-desk.phone [data-content-type="heading"][data-level="3"] { --level: 1.08em; }
   .dk-desk.phone [data-content-type="heading"] [data-size] { line-height: 1.25; }
   .dk-desk.phone .bn-block-content { padding: 1px 0; }
   .dk-sheet.theme { -webkit-backdrop-filter: blur(24px) saturate(1.25); backdrop-filter: blur(24px) saturate(1.25); }
@@ -999,9 +999,13 @@ const css = `
   .dk-sheet .bn-container .bn-editor { padding-inline: 0; background: transparent; font-family: var(--doc-font); font-size: var(--doc-size); line-height: var(--doc-leading); color: var(--ink); }
   .dk-sheet .bn-block-outer:not(:first-child) .bn-block-content { margin-top: 0; }
   .dk-sheet .bn-block-content { padding: 2px 0; }
-  .dk-sheet [data-content-type="heading"] h1 { font-size: 1.75em; font-weight: 700; }
-  .dk-sheet [data-content-type="heading"] h2 { font-size: 1.4em; font-weight: 700; }
-  .dk-sheet [data-content-type="heading"] h3 { font-size: 1.18em; font-weight: 600; }
+  /* BlockNote sizes a heading on its block (--level: 3em, 2em, 1.3em); the h1 inside inherits it.
+     Word's own proportions instead: Heading 1 is about 1.45× the body, 2 about 1.2×, 3 about 1.1×. */
+  .dk-sheet [data-content-type="heading"] { --level: 1.6em; padding-top: 14px; }
+  .dk-sheet [data-content-type="heading"][data-level="2"] { --level: 1.3em; }
+  .dk-sheet [data-content-type="heading"][data-level="3"] { --level: 1.15em; }
+  .dk-sheet [data-content-type="heading"] :is(h1, h2, h3) { font-size: 1em; }
+  .dk-sheet [data-content-type="heading"] h3 { font-weight: 600; }
   .dk-sheet [data-is-empty-and-focused] .bn-inline-content::before { color: var(--ink-faint); }
   .dk-sheet [data-content-type="quote"] blockquote { border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); color: color-mix(in srgb, var(--ink) 72%, transparent); font-style: italic; }
   .dk-sheet [data-content-type="checkListItem"] input[type="checkbox"] { accent-color: var(--accent); }
