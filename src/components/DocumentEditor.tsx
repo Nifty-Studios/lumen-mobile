@@ -301,6 +301,29 @@ export default function DocumentEditor(props: Props) {
     };
   }, [editor, view, pageH, layout.margins.top]);
 
+  // The sizes in use, read again whenever the page's content changes (the first look can come
+  // before the editor has drawn anything).
+  useEffect(() => {
+    const el = sheetRef.current;
+    if (!el) return;
+    let t = 0;
+    const scan = () => {
+      const used = [...new Set([...el.querySelectorAll<HTMLElement>("[data-size]")].map((n) => n.dataset.size ?? ""))].filter(Boolean).sort();
+      setSizes((old) => (old.join() === used.join() ? old : used));
+    };
+    const soon = () => {
+      clearTimeout(t);
+      t = window.setTimeout(scan, 80);
+    };
+    const mo = new MutationObserver(soon);
+    mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-size"] });
+    soon();
+    return () => {
+      clearTimeout(t);
+      mo.disconnect();
+    };
+  }, []);
+
   // ---- the desk: fitting the page to the phone ----
   const [vw, setVw] = useState(() => window.innerWidth);
   useEffect(() => {
@@ -453,12 +476,17 @@ export default function DocumentEditor(props: Props) {
     "--doc-size": view === "phone" ? `${(layout.fontSize * PHONE_PX).toFixed(1)}px` : `${(layout.fontSize * 4) / 3}px`,
     "--doc-leading": String(Math.max(1, layout.lineHeight) * (view === "phone" ? 1.18 : 1.25)),
   };
+  // Like Word's Mobile View and WPS's reading mode: the text reflows to the phone, sizes keep
+  // their order but big ones are pulled toward the body size, and nothing grows past ~1.6× it
+  // (a 40pt title takes a line or two, not three screens' worth). Every size choice gets a rule,
+  // plus any odd size found on the page (converted PDFs bring sizes like 38.5).
   const fitSizes =
     view === "phone"
-      ? sizes
+      ? [...new Set([...(SIZE_CHOICES as readonly number[]).map(String), ...sizes])]
           .map((v) => {
             const pt = Number(v) || 12;
-            const px = Math.min(26, 12 * PHONE_PX * Math.pow(pt / 12, pt > 12 ? 0.55 : 1));
+            const body = layout.fontSize * PHONE_PX;
+            const px = Math.min(body * 1.6, body * Math.pow(pt / layout.fontSize, pt > layout.fontSize ? 0.45 : 0.9));
             return `.dk-desk.phone [data-size="${CSS.escape(v)}"]{font-size:${px.toFixed(1)}px !important}`;
           })
           .join("")
@@ -508,6 +536,7 @@ export default function DocumentEditor(props: Props) {
             </button>
           ))}
         </div>
+        <div className="dk-toolrow">
         <div className="dk-tools">
           {/* Each tab shows what's used every day; the rest of it is under More. */}
           {tab === "home" && (
@@ -538,8 +567,11 @@ export default function DocumentEditor(props: Props) {
               <B icon="file-text" label="Whole page" text="Whole page" on={view === "print"} act={() => void props.onView("print", zoom)} disabled={false} />
             </>
           )}
-          <span className="dk-gap" />
-          <B label="More options" on={pop === "more"} act={() => setPop(pop === "more" ? null : "more")} text={<>More<span dangerouslySetInnerHTML={svg("chevron-down", 13)} /></>} disabled={false} />
+        </div>
+          {/* Always in reach at the right end, however the buttons scroll. */}
+          <div className="dk-more">
+            <B label="More options" on={pop === "more"} act={() => setPop(pop === "more" ? null : "more")} text={<>More<span dangerouslySetInnerHTML={svg("chevron-down", 13)} /></>} disabled={false} />
+          </div>
         </div>
       </div>
 
@@ -947,9 +979,10 @@ const css = `
     box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 14px 34px -18px rgba(0,0,0,.45); }
   .dk-desk.phone .dk-sheet { border-radius: 12px; }
   .dk-desk.phone .dk-start { top: 20px; left: 16px; }
-  .dk-desk.phone [data-content-type="heading"] h1 { font-size: 1.45em; }
-  .dk-desk.phone [data-content-type="heading"] h2 { font-size: 1.25em; }
-  .dk-desk.phone [data-content-type="heading"] h3 { font-size: 1.1em; }
+  .dk-desk.phone [data-content-type="heading"] h1 { font-size: 1.4em; line-height: 1.25; }
+  .dk-desk.phone [data-content-type="heading"] h2 { font-size: 1.22em; line-height: 1.3; }
+  .dk-desk.phone [data-content-type="heading"] h3 { font-size: 1.08em; line-height: 1.35; }
+  .dk-desk.phone [data-content-type="heading"] [data-size] { line-height: 1.25; }
   .dk-desk.phone .bn-block-content { padding: 1px 0; }
   .dk-sheet.theme { -webkit-backdrop-filter: blur(24px) saturate(1.25); backdrop-filter: blur(24px) saturate(1.25); }
   .dk-start { position: absolute; top: 28px; left: 20px; pointer-events: none; color: var(--ink-faint); font-family: var(--doc-font); font-size: var(--doc-size); }
@@ -1020,7 +1053,10 @@ const css = `
   .dk-row-l { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .dk-row-l .dk-i { display: grid; place-items: center; color: var(--muted); }
   .dk-row.on .dk-row-l .dk-i { color: var(--accent); }
-  .dk-gap { flex: 1; min-width: 4px; }
+  .dk-toolrow { display: flex; align-items: center; }
+  .dk-toolrow .dk-tools { flex: 1; min-width: 0; padding-right: 4px; }
+  .dk-more { flex: none; padding: 6px 8px 8px 2px; }
+  .dk-more .dk-b { padding: 0 10px; gap: 3px; }
   .dk-row:active { background: var(--hover); }
   .dk-hint { color: var(--muted); font-size: 13px; }
   .dk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; padding: 2px; }
