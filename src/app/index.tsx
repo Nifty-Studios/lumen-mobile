@@ -5,7 +5,8 @@ import * as Application from "expo-application";
 import type { ReleaseNote } from "@lumen/shared/client";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { canEdit } from "@lumen/shared";
-import { isGroup, modeOn, pageTitle, type Modes, type PageNode } from "@lumen/shared/client";
+import { isGroup, memberOf, modeOn, pageTitle, type Modes, type PageNode } from "@lumen/shared/client";
+import { useChannels } from "../lib/friends";
 import type { Space } from "@lumen/shared/schema/client";
 import { moodOf, textOnSky, type ClockFormat } from "@lumen/shared/ambient";
 import type { IconName } from "@lumen/shared/icons";
@@ -246,6 +247,46 @@ function WritingCard() {
           <Text style={{ color: c.muted, fontSize: 14.5, paddingVertical: 4 }}>Start your first project.</Text>
         </Pressable>
       )}
+    </View>
+  );
+}
+
+/** The place for friends: invites to read, books read together, the counters. */
+function FriendsCard() {
+  const c = useColors();
+  const { user } = useAccount();
+  const { channels, stats, invites, me } = useChannels();
+  if (!user) return null;
+  const reading = channels.filter((ch) => !ch.closed_at && memberOf(ch, me)?.status === "joined");
+  return (
+    <View style={[styles.card, { backgroundColor: c.hover }]}>
+      <Pressable onPress={() => router.push("/friends")} style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
+        <Text style={{ color: c.faint, fontSize: 11, letterSpacing: 1.5, fontWeight: "600", flex: 1 }}>FRIENDS</Text>
+        <Text style={{ color: c.muted, fontSize: 13 }}>{`${stats.together} read together · ${stats.finished} finished`}</Text>
+        <Icon name="chevron-right" size={15} color={c.muted} />
+      </Pressable>
+      {invites.map((ch) => (
+        <Pressable key={ch.id} onPress={() => router.push({ pathname: "/together", params: { channel: ch.id } })} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 }}>
+          <Icon name="book-open" size={18} color={c.accent} />
+          <Text style={{ color: c.text, fontSize: 15, flex: 1 }} numberOfLines={1}>
+            {`${ch.members.find((m) => m.user.id === ch.owner_id)?.user.name ?? "A friend"} invited you to read ${ch.title}`}
+          </Text>
+        </Pressable>
+      ))}
+      {reading.slice(0, 3).map((ch) => (
+        <Pressable key={ch.id} onPress={() => router.push(`/read/${ch.page_id}`)} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 }}>
+          <Icon name="users" size={18} color={c.accent} />
+          <Text style={{ color: c.text, fontFamily: FONTS.serif, fontSize: 16.5, flex: 1 }} numberOfLines={1}>
+            {ch.title}
+          </Text>
+          <Text style={{ color: c.faint, fontSize: 12.5 }}>{`${ch.members.filter((m) => m.status === "joined").length} reading`}</Text>
+        </Pressable>
+      ))}
+      {!invites.length && !reading.length ? (
+        <Pressable onPress={() => router.push("/friends")}>
+          <Text style={{ color: c.muted, fontSize: 14.5, paddingVertical: 4 }}>Open a book and tap Together to read it with friends.</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -563,6 +604,7 @@ export default function Home() {
               <TodayCard />
               {modes.writing ? <WritingCard /> : null}
               {modeOn(modes, "reading") || modeOn(modes, "documents") ? <FilesCard modes={modes} /> : null}
+              <FriendsCard />
               {data && data.spaces.length > 1 && data.space ? (
                 <Pressable
                   onPress={() =>

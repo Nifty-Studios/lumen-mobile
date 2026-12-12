@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { createAudioPlayer } from "expo-audio";
 import type { Notice } from "@lumen/shared/client";
 import { lumen } from "../db/lumen";
+import { openChannel } from "../lib/notifications";
 import { Icon } from "./Icon";
 import { useColors } from "../theme";
 
@@ -48,13 +49,14 @@ export function NoticeBanner() {
         onPress={() => {
           if (notice.notificationId) void lumen.inbox.markRead([notice.notificationId]);
           if (notice.kind === "friend_request" || notice.kind === "friend_accepted") router.push("/friends");
+          else if (notice.kind?.startsWith("channel_")) void openChannel(notice.channelId);
           else if (notice.pageId) router.push(`/page/${notice.pageId}`);
           setNotice(undefined);
         }}
         style={[styles.card, { backgroundColor: c.surface }]}
       >
         <View style={[styles.icon, { backgroundColor: c.accentSoft }]}>
-          <Icon name={notice.kind === "friend_request" || notice.kind === "friend_accepted" ? "user-plus" : "users"} size={18} color={c.accent} />
+          <Icon name={notice.kind === "friend_request" || notice.kind === "friend_accepted" ? "user-plus" : notice.channelId ? "book-open" : "users"} size={18} color={c.accent} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ color: c.text, fontSize: 15, fontWeight: "600" }}>{notice.title}</Text>

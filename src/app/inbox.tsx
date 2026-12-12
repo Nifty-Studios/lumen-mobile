@@ -17,6 +17,11 @@ const ICON: Record<LumenNotification["kind"], IconName> = {
   space_shared: "layers",
   friend_request: "user-plus",
   friend_accepted: "user-check",
+  channel_invite: "book-open",
+  channel_joined: "users",
+  channel_finished: "trophy",
+  channel_suggestion: "palette",
+  channel_theme: "palette",
 };
 
 export default function Inbox() {

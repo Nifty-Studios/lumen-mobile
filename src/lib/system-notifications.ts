@@ -20,7 +20,7 @@ const AHEAD = 30 * 86_400_000;
 const MAX_SCHEDULED = 60;
 
 export type NotificationData =
-  | { kind: "notice"; noticeKind?: string; pageId?: string; spaceId?: string; notificationId?: string }
+  | { kind: "notice"; noticeKind?: string; pageId?: string; spaceId?: string; notificationId?: string; channelId?: string }
   | { kind: "reminder"; eventId: string; date: string };
 
 // ---- starting -----------------------------------------------------------------------------
@@ -87,7 +87,7 @@ async function allowed() {
 export async function showNotice(n: Notice) {
   await ensureChannels();
   if (!(await Notifications.getPermissionsAsync()).granted) return;
-  const data: NotificationData = { kind: "notice", noticeKind: n.kind, pageId: n.pageId, spaceId: n.spaceId, notificationId: n.notificationId };
+  const data: NotificationData = { kind: "notice", noticeKind: n.kind, pageId: n.pageId, spaceId: n.spaceId, notificationId: n.notificationId, channelId: n.channelId };
   await Notifications.scheduleNotificationAsync({
     // The same tag as the server's push of this notice (push.ts on the server).
     ...(n.notificationId ? { identifier: `notice-${n.notificationId}` } : {}),

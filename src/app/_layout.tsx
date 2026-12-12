@@ -199,6 +199,7 @@ function ThemedStack() {
         <Stack.Screen name="share/[id]" options={{ title: "Share" }} />
         <Stack.Screen name="inbox" options={{ title: "Notifications" }} />
         <Stack.Screen name="friends" options={{ title: "Friends" }} />
+        <Stack.Screen name="together" options={{ title: "Read together" }} />
         <Stack.Screen name="dictionary" options={{ title: "Dictionary" }} />
         <Stack.Screen name="calendar" options={{ title: "Calendar" }} />
         <Stack.Screen name="event" options={{ title: "Event", presentation: "modal" }} />

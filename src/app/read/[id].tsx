@@ -9,7 +9,8 @@ import { Stack, router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { File, Paths } from "expo-file-system";
 import type { PartialBlock } from "@blocknote/core";
-import { pageTitle, type PageSession } from "@lumen/shared/client";
+import { channelFor, followedLook, lookNow, memberOf, pageTitle, sharesTheme, type PageSession } from "@lumen/shared/client";
+import { personHue, useChannels } from "../../lib/friends";
 import { isEditorBlock, toEditorBlock } from "@lumen/shared/editor";
 import type { Block } from "@lumen/shared/schema/client";
 import { lumen } from "../../db/lumen";
@@ -56,7 +57,7 @@ export default function ReadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { settings, update } = useAmbient();
+  const { settings, update, borrow, borrowed, own, sky } = useAmbient();
   const motion = settings.motion;
   const { scene, look: sceneLook, key } = useSceneLook(motion !== "still");
   const page = useLive(() => lumen.getBlock(id), [id]);
@@ -120,14 +121,37 @@ export default function ReadScreen() {
 
   const title = page ? pageTitle(page) : "";
   const kind = documentKind(format);
+
+  // Reading together: the channel for this book, a friend's theme while it's followed (only on
+  // this screen), this person's own look sent while it's the channel's, and their progress.
+  const { channels, me } = useChannels();
+  const channel = useMemo(() => channelFor(channels, id, me), [channels, id, me]);
+  const status = channel && !channel.closed_at ? memberOf(channel, me)?.status : undefined;
+  const joined = status === "joined";
+  const followKey = JSON.stringify(followedLook(channel, me) ?? null);
+  useEffect(() => borrow(JSON.parse(followKey)), [followKey, borrow]);
+  useEffect(() => () => borrow(null), [borrow]);
+  const sharing = channel && sharesTheme(channel, me) ? channel.id : null;
+  const outKey = JSON.stringify(lookNow(own, sky));
+  useEffect(() => {
+    if (sharing) lumen.channels.shareLook(sharing, JSON.parse(outKey));
+  }, [sharing, outKey]);
+  const friendsKey = JSON.stringify(
+    joined && channel ? channel.members.filter((m) => m.user.id !== me && m.status === "joined").map((m) => ({ id: m.user.id, name: m.user.name, progress: m.progress, color: personHue(m.user.id) })) : [],
+  );
+  const friends = useMemo(() => JSON.parse(friendsKey) as { id: string; name: string; progress: number; color: string }[], [friendsKey]);
+  const borrowedFrom = borrowed && channel ? (channel.members.find((m) => m.user.id === channel.theme_from)?.user.name ?? null) : null;
+  const channelId = joined ? channel?.id : undefined;
+  const onTogether = useCallback(async () => void router.push({ pathname: "/together", params: { page: id, title } }), [id, title]);
   // Where the reader is now: a new text size or look lays the pages out again from here.
   const progressRef = useRef<number | null>(null);
   const onSpot = useCallback(
     async (progress: number, at: number, pages: number) => {
       progressRef.current = progress;
       await lumen.reading.remember({ pageId: id, title, kind, look: showPdf ? "paper" : look, progress, page: at, pages });
+      if (channelId) lumen.channels.progress(channelId, { progress, position: pages > 1 ? `Page ${at + 1} of ${pages}` : undefined, finished: pages > 1 && at >= pages - 1 });
     },
-    [id, title, kind, look, showPdf],
+    [id, title, kind, look, showPdf, channelId],
   );
   // Opened straight from another app, there's nothing behind: the library.
   const onBack = useCallback(async () => (router.canGoBack() ? router.back() : router.replace("/reading")), []);
@@ -215,10 +239,14 @@ export default function ReadScreen() {
           shuffle={settings.shuffle}
           mode={settings.theme}
           onAmbient={onAmbient}
+          friends={friends}
+          together={status === "invited" ? "invited" : joined ? "joined" : "none"}
+          onTogether={onTogether}
+          borrowedFrom={borrowedFrom}
         />
       ) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, round, scene, key, skyKey, motion, paused, colors, title, words, pdf, shownLook, size, leading, face, settings.scene, settings.shuffle, settings.theme, insets.top, insets.bottom, readOnly, onSpot],
+    [ready, round, scene, key, skyKey, motion, paused, colors, title, words, pdf, shownLook, size, leading, face, settings.scene, settings.shuffle, settings.theme, insets.top, insets.bottom, readOnly, onSpot, friends, status, borrowedFrom],
   );
 
   return (

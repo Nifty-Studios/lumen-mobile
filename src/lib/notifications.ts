@@ -21,6 +21,13 @@ export function ago(t: number) {
   return new Date(t).toLocaleDateString();
 }
 
+/** A reading channel (an invite, a friend finishing the book...): its page, else Friends. */
+export async function openChannel(id: string | undefined) {
+  if (!id) return router.push("/friends");
+  if (!lumen.channels.list.some((c) => c.id === id)) await lumen.channels.refresh();
+  router.push({ pathname: "/together", params: { channel: id } });
+}
+
 /** Opens what a notification in the bar (or the in-app banner) is about. */
 export async function openNotificationData(data: NotificationData | undefined) {
   if (!data) return;
@@ -29,6 +36,7 @@ export async function openNotificationData(data: NotificationData | undefined) {
   if (data.kind === "reminder") return router.push({ pathname: "/calendar", params: { date: data.date } });
   if (data.notificationId) void lumen.inbox.markRead([data.notificationId]);
   if (data.noticeKind === "friend_request" || data.noticeKind === "friend_accepted") return router.push("/friends");
+  if (data.noticeKind?.startsWith("channel_")) return openChannel(data.channelId);
   if (data.noticeKind === "space_shared" && data.spaceId) {
     if (!(await lumen.listSpaces()).some((s) => s.space.id === data.spaceId)) await lumen.connect().catch(() => {});
     await lumen.setCurrentSpace(data.spaceId);
@@ -44,6 +52,7 @@ export async function openNotificationData(data: NotificationData | undefined) {
 export async function openNotification(n: LumenNotification) {
   void lumen.inbox.markRead([n.id]);
   if (n.kind === "friend_request" || n.kind === "friend_accepted") return router.push("/friends");
+  if (n.kind.startsWith("channel_")) return openChannel(n.channel_id);
   if (n.kind === "space_shared" && n.space_id) {
     if (!(await lumen.listSpaces()).some((s) => s.space.id === n.space_id)) await lumen.connect().catch(() => {});
     await lumen.setCurrentSpace(n.space_id);

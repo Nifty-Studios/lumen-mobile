@@ -75,6 +75,13 @@ export interface ReaderStageProps {
   shuffle: boolean;
   mode: "system" | "light" | "dark";
   onAmbient: (change: { scene?: SceneId | null; shuffle?: boolean; theme?: "system" | "light" | "dark" }) => Promise<void>;
+  /** Reading together: friends reading this book in its channel, where they are, and their colour. */
+  friends: { id: string; name: string; progress: number; color: string }[];
+  /** "invited": an invite waits (a dot on the button); "joined": reading in a channel. */
+  together: "none" | "invited" | "joined";
+  onTogether: () => Promise<void>;
+  /** A friend's theme is showing, by their name (said under Theme in the settings). */
+  borrowedFrom: string | null;
 }
 
 const LEADINGS = { snug: 1.42, comfy: 1.62, airy: 1.86 } as const;
@@ -211,6 +218,20 @@ export default function ReaderStage(props: ReaderStageProps) {
           <div className="rd-name">{title}</div>
           {spot && spot.views > 1 && <div className="rd-where">{`Page ${spot.view + 1} of ${spot.views}`}</div>}
         </div>
+        <button className="rd-round rd-together" onClick={() => void props.onTogether()} aria-label="Read together">
+          {props.friends.length ? (
+            <span className="rd-faces">
+              {props.friends.slice(0, 2).map((f) => (
+                <span key={f.id} className="rd-face" style={{ background: f.color }}>
+                  {f.name.trim()[0]?.toUpperCase()}
+                </span>
+              ))}
+            </span>
+          ) : (
+            <Glyph name="users" size={17} />
+          )}
+          {props.together === "invited" && <span className="rd-dot" />}
+        </button>
         {scene && (
           <button className="rd-round" onClick={() => setScenery(true)} aria-label="Look around">
             <Glyph name="sparkles" />
@@ -281,6 +302,7 @@ export default function ReaderStage(props: ReaderStageProps) {
           )}
           <div className="rd-label">Theme</div>
           <div className="rd-wrap">
+            {props.borrowedFrom && <div className="rd-note">{`${props.borrowedFrom}'s theme is showing for this book. Choose Keep mine under Read together to see yours.`}</div>}
             <button className={`rd-pill ${!props.shuffle && props.chosenScene === null ? "on" : ""}`} onClick={() => void props.onAmbient({ scene: null, shuffle: false })}>
               <Glyph name="cloud-sun" size={14} /> Just the sky
             </button>
@@ -307,6 +329,15 @@ export default function ReaderStage(props: ReaderStageProps) {
       {spot && spot.views > 1 && (
         <div className="rd-progress" style={{ bottom: card.bottom - 10, left: card.left + 22, right: card.right + 22 }}>
           <span style={{ width: `${Math.max(2, pct)}%` }} />
+        </div>
+      )}
+      {spot && spot.views > 1 && props.friends.length > 0 && (
+        <div className="rd-friends" style={{ bottom: card.bottom - 9, left: card.left + 22, right: card.right + 22 }}>
+          {props.friends.map((f) => (
+            <span key={f.id} className="rd-face" style={{ left: `${Math.round(f.progress * 100)}%`, background: f.color }}>
+              {f.name.trim()[0]?.toUpperCase()}
+            </span>
+          ))}
         </div>
       )}
     </div>

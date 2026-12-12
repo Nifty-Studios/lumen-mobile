@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppState, useColorScheme } from "react-native";
 import { sceneOf } from "@lumen/shared/scenes";
+import type { ChannelLook } from "@lumen/shared";
 import { computeSky, themeFor, type LumenSettings, type SavedLocation, type SceneId, type ShufflePick, type SkyState, type ThemeTokens, type Weather } from "@lumen/shared/ambient";
 import { CELEBRATIONS, type ActiveCelebration, type CelebrationId } from "@lumen/shared/calendar";
 import { lumen } from "../db/lumen";
@@ -25,6 +26,11 @@ interface Ambient {
   scene: SceneId | null;
   /** The shuffle's pairing now (null when it's off). */
   shuffle: ShufflePick | null;
+  /** A friend's theme shown instead of this person's own while they read a book in a reading channel. */
+  borrowed: ChannelLook | null;
+  borrow: (look: ChannelLook | null) => void;
+  /** This person's own theme now, borrowed or not: what the phone shares with a channel. */
+  own: { scene: SceneId | null; envWeather: string; envTime: string; shuffle: boolean };
 }
 
 const AmbientContext = createContext<Ambient | null>(null);
@@ -147,8 +153,16 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
     setShuffle(lumen.shuffle.current());
     return lumen.shuffle.onChange(setShuffle);
   }, []);
-  const scene = shuffle ? shuffle.scene : settings.scene;
-  const envWeather = shuffle ? shuffle.weather : settings.envWeather;
+  const ownScene = shuffle ? shuffle.scene : settings.scene;
+  const ownWeather = shuffle ? shuffle.weather : settings.envWeather;
+  const [borrowed, borrow] = useState<ChannelLook | null>(null);
+  const scene = borrowed ? ((borrowed.scene && sceneOf(borrowed.scene as SceneId) ? borrowed.scene : null) as SceneId | null) : ownScene;
+  const envWeather = (borrowed ? borrowed.weather : ownWeather) as LumenSettings["envWeather"];
+  const envTime = (borrowed ? borrowed.time : settings.envTime) as LumenSettings["envTime"];
+  const own = useMemo(
+    () => ({ scene: ownScene, envWeather: ownWeather, envTime: settings.envTime, shuffle: !!shuffle }),
+    [ownScene, ownWeather, settings.envTime, shuffle],
+  );
 
   const sky = useMemo(
     () =>
@@ -156,10 +170,10 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
         now,
         location: settings.location,
         weather: settings.liveWeather ? weather : null,
-        envTime: settings.envTime,
+        envTime,
         envWeather,
       }),
-    [now, settings.location, settings.liveWeather, settings.envTime, envWeather, weather],
+    [now, settings.location, settings.liveWeather, envTime, envWeather, weather],
   );
   const theme = useMemo(
     () => themeFor(sky, dark, settings.accent, celebration?.celebration, sceneOf(scene)),
@@ -167,8 +181,8 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration, preview: setPreviewing, scene, shuffle }),
-    [settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration, scene, shuffle],
+    () => ({ settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration, preview: setPreviewing, scene, shuffle, borrowed, borrow, own }),
+    [settings, update, sky, theme, weather, locateDevice, setLocation, refreshWeather, celebration, scene, shuffle, borrowed, own],
   );
   return <AmbientContext.Provider value={value}>{children}</AmbientContext.Provider>;
 }
