@@ -217,7 +217,12 @@ export default function DocumentEditor(props: Props) {
   const sheet = sheetOf(layout.size, layout.landscape);
   const pageW = Math.round(sheet.w * PX);
   const pageH = Math.round(sheet.h * PX);
+  // Fitted to the phone, big sizes come down gently (a 72pt title would fill the screen a word
+  // at a time); the whole page keeps them true. The sizes in use are read from the page.
+  const [sizes, setSizes] = useState<string[]>([]);
   const count = () => {
+    const used = [...new Set([...(editor.domElement?.querySelectorAll<HTMLElement>("[data-size]") ?? [])].map((el) => el.dataset.size ?? ""))].filter(Boolean).sort();
+    setSizes((old) => (old.join() === used.join() ? old : used));
     const text = editor.domElement?.innerText ?? "";
     setWords((text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length);
     const el = sheetRef.current;
@@ -229,7 +234,7 @@ export default function DocumentEditor(props: Props) {
     }
   };
   useEffect(() => {
-    const t = setTimeout(count, 300);
+    const t = setTimeout(count, 120);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, layout.size, layout.landscape, layout.fontSize, layout.lineHeight]);
@@ -381,6 +386,16 @@ export default function DocumentEditor(props: Props) {
     "--doc-size": `${(layout.fontSize * 4) / 3}px`,
     "--doc-leading": String(Math.max(1, layout.lineHeight) * 1.25),
   };
+  const fitSizes =
+    view === "phone"
+      ? sizes
+          .map((v) => {
+            const pt = Number(v) || 12;
+            const px = Math.min(34, 16 * Math.pow(pt / 12, pt > 12 ? 0.55 : 1));
+            return `.dk-desk.phone [data-size="${CSS.escape(v)}"]{font-size:${px.toFixed(1)}px !important}`;
+          })
+          .join("")
+      : "";
   const rootVars = `:root{${Object.entries(vars)
     .map(([k, v]) => `${k}:${v}`)
     .join(";")}}`;
@@ -395,10 +410,10 @@ export default function DocumentEditor(props: Props) {
   return (
     <Can.Provider value={can}>
     <div className="dk" style={{ paddingTop: top, top: vv.top, height: vv.h }}>
-      <style>{EDITOR_FONT_CSS + rootVars + css}</style>
+      <style>{EDITOR_FONT_CSS + rootVars + css + fitSizes}</style>
 
       {/* The top bar: back, the name, undo and redo, the menu. */}
-      <div className="dk-top" style={{ paddingTop: top, height: top + 54 }}>
+      <div className="dk-top">
         <button type="button" className="dk-round" aria-label="Back" {...tap(() => (flush(), void props.onBack()))}>
           <span dangerouslySetInnerHTML={svg("arrow-left", 21)} />
         </button>
@@ -417,8 +432,95 @@ export default function DocumentEditor(props: Props) {
         </button>
       </div>
 
+      {/* The ribbon, under the name as in Word. */}
+      <div className="dk-ribbon">
+        <div className="dk-tabs">
+          {(["home", "insert", "layout", "view"] as Tab[]).map((t) => (
+            <button key={t} type="button" className={`dk-tab ${tab === t ? "on" : ""}`} {...tap(() => (setTab(t), close()))}>
+              {t === "home" ? "Home" : t === "insert" ? "Insert" : t === "layout" ? "Layout" : "View"}
+            </button>
+          ))}
+        </div>
+        <div className="dk-tools">
+          {tab === "home" && (
+            <>
+              <B label="Style" act={() => setPop(pop === "style" ? null : "style")} text={<>{styleName}<span dangerouslySetInnerHTML={svg("chevron-down", 13)} /></>} wide />
+              <B label="Font" act={() => setPop(pop === "font" ? null : "font")} text={<span style={{ fontFamily: fontStack(font) }}>{font === "Default" ? "Font" : font}</span>} wide />
+              <B label="Text size" act={() => setPop(pop === "size" ? null : "size")} text={String(sizeNow)} />
+              <B icon="a-arrow-up" label="Bigger text" act={() => stepSize(1)} />
+              <B icon="a-arrow-down" label="Smaller text" act={() => stepSize(-1)} />
+              <Sep />
+              <B icon="bold" label="Bold" on={!!styles.bold} act={() => toggle("bold")} />
+              <B icon="italic" label="Italic" on={!!styles.italic} act={() => toggle("italic")} />
+              <B icon="underline" label="Underline" on={!!styles.underline} act={() => toggle("underline")} />
+              <B icon="strikethrough" label="Strikethrough" on={!!styles.strike} act={() => toggle("strike")} />
+              <B icon="baseline" label="Text colour" on={!!styles.textColor} act={() => setPop(pop === "color" ? null : "color")} />
+              <B icon="highlighter" label="Highlight" on={!!styles.backgroundColor} act={() => setPop(pop === "highlight" ? null : "highlight")} />
+              <B icon="remove-formatting" label="Clear formatting" act={() => run(() => Object.keys(styles).length && editor.removeStyles(styles as never))} />
+              <Sep />
+              <B icon="text-align-start" label="Align left" on={alignment === "left"} act={() => align("left")} />
+              <B icon="text-align-center" label="Centre" on={alignment === "center"} act={() => align("center")} />
+              <B icon="text-align-end" label="Align right" on={alignment === "right"} act={() => align("right")} />
+              <B icon="text-align-justify" label="Justify" on={alignment === "justify"} act={() => align("justify")} />
+              <Sep />
+              <B icon="list" label="Bullets" on={first?.type === "bulletListItem"} act={() => toggleList("bulletListItem")} />
+              <B icon="list-ordered" label="Numbering" on={first?.type === "numberedListItem"} act={() => toggleList("numberedListItem")} />
+              <B icon="list-checks" label="Checklist" on={first?.type === "checkListItem"} act={() => toggleList("checkListItem")} />
+              <B icon="list-indent-increase" label="Indent" disabled={!can || !indentable} act={() => run(() => editor.nestBlock())} />
+              <B icon="list-indent-decrease" label="Outdent" disabled={!can || !indentable} act={() => run(() => editor.unnestBlock())} />
+            </>
+          )}
+          {tab === "insert" && (
+            <>
+              <B icon="table" label="Table" text="Table" act={() => setPop(pop === "table" ? null : "table")} />
+              <B icon="image" label="Picture" text="Picture" act={() => void addPicture()} />
+              <B icon="link" label="Link" text="Link" act={() => setPop(pop === "link" ? null : "link")} />
+              <B icon="square-dashed-bottom" label="Page break" text="Page break" act={() => insert([{ type: "pageBreak" }, { type: "paragraph" }])} />
+              <B icon="separator-horizontal" label="Line" text="Line" act={() => insert([{ type: "divider" }, { type: "paragraph" }])} />
+              <B icon="list-tree" label="Contents" text="Contents" act={() => insert([{ type: "toc" }, { type: "paragraph" }])} />
+              <B icon="text-quote" label="Quote" text="Quote" act={() => setType("quote")} />
+              <B icon="lightbulb" label="Box" text="Box" act={() => insert([{ type: "callout" }])} />
+              <B
+                icon="calendar"
+                label="Today's date"
+                text="Date"
+                act={() => run(() => editor.insertInlineContent(new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) as never))}
+              />
+            </>
+          )}
+          {tab === "layout" && (
+            <>
+              <B icon="file" label="Page size" text={sheet.name} act={() => setPop(pop === "pagesize" ? null : "pagesize")} />
+              <B icon="rotate-ccw" label="Turn the page" text={layout.landscape ? "Landscape" : "Portrait"} act={() => void props.onLayout({ landscape: !layout.landscape })} disabled={!can} />
+              <B icon="panel-top" label="Margins" text="Margins" act={() => setPop(pop === "margins" ? null : "margins")} />
+              <B icon="rows-3" label="Line spacing" text={`Spacing ${layout.lineHeight}`} act={() => setPop(pop === "spacing" ? null : "spacing")} />
+              <B icon="hash" label="Page numbers" text={layout.pageNumbers ? "Page numbers on" : "Page numbers off"} on={layout.pageNumbers} act={() => void props.onLayout({ pageNumbers: !layout.pageNumbers })} disabled={!can} />
+            </>
+          )}
+          {tab === "view" && (
+            <>
+              <B icon="smartphone" label="Fit to phone" text="Fit to phone" on={view === "phone"} act={() => void props.onView("phone", zoom)} disabled={false} />
+              <B icon="file-text" label="Whole page" text="Whole page" on={view === "print"} act={() => void props.onView("print", zoom)} disabled={false} />
+              {view === "print" && (
+                <>
+                  <B icon="zoom-out" label="Zoom out" act={() => void props.onView("print", Math.max(60, zoom - 20))} disabled={false} />
+                  <B label="Zoom" text={`${zoom}%`} act={() => void props.onView("print", 100)} disabled={false} />
+                  <B icon="zoom-in" label="Zoom in" act={() => void props.onView("print", Math.min(260, zoom + 20))} disabled={false} />
+                </>
+              )}
+              <Sep />
+              <B icon="file" label="White paper" text="White paper" on={paper} act={() => void props.onPaper(true)} disabled={false} />
+              <B icon="sparkles" label="On the theme" text="On the theme" on={!paper} act={() => void props.onPaper(false)} disabled={false} />
+              <Sep />
+              <B icon="letters" label="Word count" text="Word count" act={() => setPop(pop === "words" ? null : "words")} disabled={false} />
+              <B icon="book-open" label="Read" text="Read" act={() => (flush(), void props.onRead())} disabled={false} />
+            </>
+          )}
+        </div>
+      </div>
+
       {/* The desk, with the page on it. */}
-      <div className={`dk-desk ${view}`} onClick={(e) => setMisspelling(spell.current?.at(e.clientX, e.clientY))}>
+      <div className={`dk-desk ${view}`} style={{ paddingBottom: under }} onClick={(e) => setMisspelling(spell.current?.at(e.clientX, e.clientY))}>
         <div className="dk-zoom" style={view === "print" ? { width: pageW * scale } : undefined}>
           <div ref={sheetRef} className={`dk-sheet ${paper ? "paper" : "theme"}`} style={sheetStyle}>
             {Array.from({ length: breaks }, (_, i) => (
@@ -456,10 +558,10 @@ export default function DocumentEditor(props: Props) {
         <div style={{ height: 40 }} />
       </div>
 
-      {/* Lists and menus that open from the ribbon, just above it. */}
+      {/* Lists and menus that open from the ribbon, just below it. */}
       {pop && <div className="dk-scrim" {...tap(close)} />}
       {pop && (
-        <div className="dk-pop" style={{ bottom: bottomBar(under), maxHeight: Math.max(200, (vv.h - bottomBar(under) - 70) * 0.9) }}>
+        <div className="dk-pop" style={{ top: top + RIBBON_BOTTOM, maxHeight: Math.max(200, vv.h - top - RIBBON_BOTTOM - 16) }}>
           {pop === "style" && (
             <>
               <div className="dk-pop-title">Styles</div>
@@ -590,93 +692,6 @@ export default function DocumentEditor(props: Props) {
         </div>
       )}
 
-      {/* The ribbon. */}
-      <div className="dk-ribbon" style={{ paddingBottom: under }}>
-        <div className="dk-tabs">
-          {(["home", "insert", "layout", "view"] as Tab[]).map((t) => (
-            <button key={t} type="button" className={`dk-tab ${tab === t ? "on" : ""}`} {...tap(() => (setTab(t), close()))}>
-              {t === "home" ? "Home" : t === "insert" ? "Insert" : t === "layout" ? "Layout" : "View"}
-            </button>
-          ))}
-        </div>
-        <div className="dk-tools">
-          {tab === "home" && (
-            <>
-              <B label="Style" act={() => setPop(pop === "style" ? null : "style")} text={<>{styleName}<span dangerouslySetInnerHTML={svg("chevron-down", 13)} /></>} wide />
-              <B label="Font" act={() => setPop(pop === "font" ? null : "font")} text={<span style={{ fontFamily: fontStack(font) }}>{font === "Default" ? "Font" : font}</span>} wide />
-              <B label="Text size" act={() => setPop(pop === "size" ? null : "size")} text={String(sizeNow)} />
-              <B icon="a-arrow-up" label="Bigger text" act={() => stepSize(1)} />
-              <B icon="a-arrow-down" label="Smaller text" act={() => stepSize(-1)} />
-              <Sep />
-              <B icon="bold" label="Bold" on={!!styles.bold} act={() => toggle("bold")} />
-              <B icon="italic" label="Italic" on={!!styles.italic} act={() => toggle("italic")} />
-              <B icon="underline" label="Underline" on={!!styles.underline} act={() => toggle("underline")} />
-              <B icon="strikethrough" label="Strikethrough" on={!!styles.strike} act={() => toggle("strike")} />
-              <B icon="baseline" label="Text colour" on={!!styles.textColor} act={() => setPop(pop === "color" ? null : "color")} />
-              <B icon="highlighter" label="Highlight" on={!!styles.backgroundColor} act={() => setPop(pop === "highlight" ? null : "highlight")} />
-              <B icon="remove-formatting" label="Clear formatting" act={() => run(() => Object.keys(styles).length && editor.removeStyles(styles as never))} />
-              <Sep />
-              <B icon="text-align-start" label="Align left" on={alignment === "left"} act={() => align("left")} />
-              <B icon="text-align-center" label="Centre" on={alignment === "center"} act={() => align("center")} />
-              <B icon="text-align-end" label="Align right" on={alignment === "right"} act={() => align("right")} />
-              <B icon="text-align-justify" label="Justify" on={alignment === "justify"} act={() => align("justify")} />
-              <Sep />
-              <B icon="list" label="Bullets" on={first?.type === "bulletListItem"} act={() => toggleList("bulletListItem")} />
-              <B icon="list-ordered" label="Numbering" on={first?.type === "numberedListItem"} act={() => toggleList("numberedListItem")} />
-              <B icon="list-checks" label="Checklist" on={first?.type === "checkListItem"} act={() => toggleList("checkListItem")} />
-              <B icon="list-indent-increase" label="Indent" disabled={!can || !indentable} act={() => run(() => editor.nestBlock())} />
-              <B icon="list-indent-decrease" label="Outdent" disabled={!can || !indentable} act={() => run(() => editor.unnestBlock())} />
-            </>
-          )}
-          {tab === "insert" && (
-            <>
-              <B icon="table" label="Table" text="Table" act={() => setPop(pop === "table" ? null : "table")} />
-              <B icon="image" label="Picture" text="Picture" act={() => void addPicture()} />
-              <B icon="link" label="Link" text="Link" act={() => setPop(pop === "link" ? null : "link")} />
-              <B icon="square-dashed-bottom" label="Page break" text="Page break" act={() => insert([{ type: "pageBreak" }, { type: "paragraph" }])} />
-              <B icon="separator-horizontal" label="Line" text="Line" act={() => insert([{ type: "divider" }, { type: "paragraph" }])} />
-              <B icon="list-tree" label="Contents" text="Contents" act={() => insert([{ type: "toc" }, { type: "paragraph" }])} />
-              <B icon="text-quote" label="Quote" text="Quote" act={() => setType("quote")} />
-              <B icon="lightbulb" label="Box" text="Box" act={() => insert([{ type: "callout" }])} />
-              <B
-                icon="calendar"
-                label="Today's date"
-                text="Date"
-                act={() => run(() => editor.insertInlineContent(new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) as never))}
-              />
-            </>
-          )}
-          {tab === "layout" && (
-            <>
-              <B icon="file" label="Page size" text={sheet.name} act={() => setPop(pop === "pagesize" ? null : "pagesize")} />
-              <B icon="rotate-ccw" label="Turn the page" text={layout.landscape ? "Landscape" : "Portrait"} act={() => void props.onLayout({ landscape: !layout.landscape })} disabled={!can} />
-              <B icon="panel-top" label="Margins" text="Margins" act={() => setPop(pop === "margins" ? null : "margins")} />
-              <B icon="rows-3" label="Line spacing" text={`Spacing ${layout.lineHeight}`} act={() => setPop(pop === "spacing" ? null : "spacing")} />
-              <B icon="hash" label="Page numbers" text={layout.pageNumbers ? "Page numbers on" : "Page numbers off"} on={layout.pageNumbers} act={() => void props.onLayout({ pageNumbers: !layout.pageNumbers })} disabled={!can} />
-            </>
-          )}
-          {tab === "view" && (
-            <>
-              <B icon="smartphone" label="Fit to phone" text="Fit to phone" on={view === "phone"} act={() => void props.onView("phone", zoom)} disabled={false} />
-              <B icon="file-text" label="Whole page" text="Whole page" on={view === "print"} act={() => void props.onView("print", zoom)} disabled={false} />
-              {view === "print" && (
-                <>
-                  <B icon="zoom-out" label="Zoom out" act={() => void props.onView("print", Math.max(60, zoom - 20))} disabled={false} />
-                  <B label="Zoom" text={`${zoom}%`} act={() => void props.onView("print", 100)} disabled={false} />
-                  <B icon="zoom-in" label="Zoom in" act={() => void props.onView("print", Math.min(260, zoom + 20))} disabled={false} />
-                </>
-              )}
-              <Sep />
-              <B icon="file" label="White paper" text="White paper" on={paper} act={() => void props.onPaper(true)} disabled={false} />
-              <B icon="sparkles" label="On the theme" text="On the theme" on={!paper} act={() => void props.onPaper(false)} disabled={false} />
-              <Sep />
-              <B icon="letters" label="Word count" text="Word count" act={() => setPop(pop === "words" ? null : "words")} disabled={false} />
-              <B icon="book-open" label="Read" text="Read" act={() => (flush(), void props.onRead())} disabled={false} />
-            </>
-          )}
-        </div>
-      </div>
-
       {misspelling && (
         <SpellPopup
           misspelling={misspelling}
@@ -740,8 +755,8 @@ function Swatches({ palette, current, onPick, none }: { palette: Record<string, 
   );
 }
 
-/** How far the ribbon reaches up from the bottom, for what opens above it. */
-const bottomBar = (bottom: number) => bottom + 102;
+/** Where the ribbon ends, below the status bar (the top bar, then the tabs and the tools). */
+const RIBBON_BOTTOM = 54 + 100;
 
 function Name({ initial, readOnly, onRename }: { initial: string; readOnly: boolean; onRename: (t: string) => Promise<void> }) {
   const [value, setValue] = useState(initial);
@@ -823,10 +838,10 @@ const css = `
   *, *:focus, *:focus-visible { outline: none !important; }
   ::selection { background: var(--selection); }
   button { font: inherit; color: inherit; }
-  .dk { position: fixed; left: 0; right: 0; display: flex; flex-direction: column; background: var(--desk); color: var(--text); font-family: system-ui, Roboto, sans-serif; }
+  .dk { position: fixed; left: 0; right: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: system-ui, Roboto, sans-serif; }
 
-  .dk-top { position: absolute; left: 0; right: 0; top: 0; z-index: 20; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 6px;
-    background: var(--bg); box-shadow: 0 10px 26px -22px var(--shadow); }
+  .dk-top { position: relative; flex: none; height: 54px; z-index: 20; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 6px;
+    background: var(--bg); }
   .dk-round { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 21px; background: transparent; color: var(--text); }
   .dk-round:disabled { opacity: .35; }
   .dk-round:active { background: var(--hover); }
@@ -835,8 +850,8 @@ const css = `
   .dk-title::placeholder { color: var(--faint); }
   .dk-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 
-  .dk-desk { flex: 1; overflow: auto; padding: 62px 8px 0; -webkit-overflow-scrolling: touch; }
-  .dk-desk.print { padding-top: 66px; }
+  .dk-desk { flex: 1; overflow: auto; background: var(--desk); padding: 10px 8px 0; -webkit-overflow-scrolling: touch; }
+  .dk-desk.print { padding-top: 12px; }
   .dk-zoom { margin: 0 auto; }
   .dk-sheet { position: relative; box-sizing: border-box; margin: 0 auto; border-radius: 3px; background: var(--sheet); color: var(--ink);
     box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 14px 34px -18px rgba(0,0,0,.45); }
@@ -882,7 +897,7 @@ const css = `
   .lumen-cite { color: var(--accent); }
   ::highlight(lumen-misspelled) { text-decoration: underline wavy #d44c47; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 
-  .dk-ribbon { position: relative; z-index: 20; flex: none; background: var(--bg); box-shadow: 0 -12px 28px -22px var(--shadow); }
+  .dk-ribbon { position: relative; z-index: 19; flex: none; background: var(--bg); box-shadow: 0 12px 28px -22px var(--shadow); }
   .dk-tabs { display: flex; gap: 2px; padding: 6px 8px 0; }
   .dk-tab { flex: 1; border: 0; background: transparent; padding: 7px 0 8px; border-radius: 12px; color: var(--muted); font-size: 13.5px; font-weight: 500; }
   .dk-tab.on { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
