@@ -242,6 +242,36 @@ export default function DocumentEditor(props: Props) {
     return () => removeEventListener("resize", on);
   }, []);
   const fit = (vw - 16) / pageW;
+
+  // ---- the keyboard: Android lays the page out behind it, so the editor follows the part of
+  // the screen that's left (the visual viewport), and the ribbon rides on top of the keyboard.
+  const [vv, setVv] = useState(() => ({ h: window.visualViewport?.height ?? window.innerHeight, top: window.visualViewport?.offsetTop ?? 0 }));
+  useEffect(() => {
+    const v = window.visualViewport;
+    if (!v) return;
+    const on = () => setVv({ h: v.height, top: v.offsetTop });
+    v.addEventListener("resize", on);
+    v.addEventListener("scroll", on);
+    return () => {
+      v.removeEventListener("resize", on);
+      v.removeEventListener("scroll", on);
+    };
+  }, []);
+  const keyboard = vv.h < window.innerHeight - 120;
+  const under = keyboard ? 0 : bottom;
+
+  // ---- an empty page says where to start ----
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    const check = () => setFocused(!!editor.domElement && editor.domElement.contains(document.activeElement));
+    document.addEventListener("focusin", check);
+    document.addEventListener("focusout", check);
+    return () => {
+      document.removeEventListener("focusin", check);
+      document.removeEventListener("focusout", check);
+    };
+  }, [editor]);
+  const blank = editor.document.length === 1 && editor.document[0]!.type === "paragraph" && Array.isArray(editor.document[0]!.content) && editor.document[0]!.content.length === 0;
   const scale = view === "print" ? fit * (zoom / 100) : 1;
 
   // ---- the ribbon ----
@@ -364,7 +394,7 @@ export default function DocumentEditor(props: Props) {
 
   return (
     <Can.Provider value={can}>
-    <div className="dk" style={{ paddingTop: top }}>
+    <div className="dk" style={{ paddingTop: top, top: vv.top, height: vv.h }}>
       <style>{EDITOR_FONT_CSS + rootVars + css}</style>
 
       {/* The top bar: back, the name, undo and redo, the menu. */}
@@ -396,6 +426,11 @@ export default function DocumentEditor(props: Props) {
                 <span>{`Page ${i + 2}`}</span>
               </div>
             ))}
+            {blank && !focused && editable && (
+              <div className="dk-start" style={view === "print" ? { top: margins.top * PX, left: margins.left * PX } : undefined}>
+                Tap here to start writing
+              </div>
+            )}
             <BlockNoteView
               editor={editor as never}
               editable={editable}
@@ -424,7 +459,7 @@ export default function DocumentEditor(props: Props) {
       {/* Lists and menus that open from the ribbon, just above it. */}
       {pop && <div className="dk-scrim" {...tap(close)} />}
       {pop && (
-        <div className="dk-pop" style={{ bottom: bottomBar(bottom) }}>
+        <div className="dk-pop" style={{ bottom: bottomBar(under), maxHeight: Math.max(200, (vv.h - bottomBar(under) - 70) * 0.9) }}>
           {pop === "style" && (
             <>
               <div className="dk-pop-title">Styles</div>
@@ -556,7 +591,7 @@ export default function DocumentEditor(props: Props) {
       )}
 
       {/* The ribbon. */}
-      <div className="dk-ribbon" style={{ paddingBottom: bottom }}>
+      <div className="dk-ribbon" style={{ paddingBottom: under }}>
         <div className="dk-tabs">
           {(["home", "insert", "layout", "view"] as Tab[]).map((t) => (
             <button key={t} type="button" className={`dk-tab ${tab === t ? "on" : ""}`} {...tap(() => (setTab(t), close()))}>
@@ -788,9 +823,9 @@ const css = `
   *, *:focus, *:focus-visible { outline: none !important; }
   ::selection { background: var(--selection); }
   button { font: inherit; color: inherit; }
-  .dk { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--desk); color: var(--text); font-family: system-ui, Roboto, sans-serif; }
+  .dk { position: fixed; left: 0; right: 0; display: flex; flex-direction: column; background: var(--desk); color: var(--text); font-family: system-ui, Roboto, sans-serif; }
 
-  .dk-top { position: fixed; left: 0; right: 0; top: 0; z-index: 20; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 6px;
+  .dk-top { position: absolute; left: 0; right: 0; top: 0; z-index: 20; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 6px;
     background: var(--bg); box-shadow: 0 10px 26px -22px var(--shadow); }
   .dk-round { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 21px; background: transparent; color: var(--text); }
   .dk-round:disabled { opacity: .35; }
@@ -807,6 +842,7 @@ const css = `
     box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 14px 34px -18px rgba(0,0,0,.45); }
   .dk-desk.phone .dk-sheet { border-radius: 14px; }
   .dk-sheet.theme { -webkit-backdrop-filter: blur(24px) saturate(1.25); backdrop-filter: blur(24px) saturate(1.25); }
+  .dk-start { position: absolute; top: 28px; left: 20px; pointer-events: none; color: var(--ink-faint); font-family: var(--doc-font); font-size: var(--doc-size); }
   .dk-break { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent); pointer-events: none; }
   .dk-break span { position: absolute; right: 8px; top: 3px; font-size: 10px; letter-spacing: .08em; color: var(--ink-faint); }
 
@@ -862,8 +898,8 @@ const css = `
   .dk-l { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
   .dk-sep { flex: none; width: 1px; height: 26px; margin: 0 4px; background: var(--active); }
 
-  .dk-scrim { position: fixed; inset: 0; z-index: 25; }
-  .dk-pop { position: fixed; left: 8px; right: 8px; z-index: 30; max-height: 52vh; overflow-y: auto; padding: 8px; border-radius: 20px; background: var(--surface);
+  .dk-scrim { position: absolute; inset: 0; z-index: 25; }
+  .dk-pop { position: absolute; left: 8px; right: 8px; z-index: 30; max-height: 52vh; overflow-y: auto; padding: 8px; border-radius: 20px; background: var(--surface);
     -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3); box-shadow: 0 24px 60px -18px var(--shadow), 0 4px 14px -6px var(--shadow); }
   .dk-pop-title { padding: 6px 10px 8px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
   .dk-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 11px 12px; border: 0; border-radius: 14px; background: transparent; color: var(--text); font-size: 15px; text-align: left; }

@@ -12,7 +12,7 @@ import { Alert } from "react-native";
 import { router } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import { richText } from "@lumen/shared";
+import { richText, titleFromFileName } from "@lumen/shared";
 import type { Block, Space } from "@lumen/shared/schema/client";
 import type { PartialBlock } from "@blocknote/core";
 import { lumen } from "../db/lumen";
@@ -135,7 +135,9 @@ export async function saveOpened(file: PickedFile, intent: OpenIntent, look: Loo
   };
   if (asText && (!isPdf || words)) format.layout = LAYOUT;
   if (ext === "epub" && converted?.author) format.book = { author: converted.author };
-  const { id, space } = await newPage(converted?.title || file.name.replace(/\.[^.]+$/, ""), format);
+  // A book's own title when the ePub has one; otherwise a tidy version of the file's name.
+  const raw = file.name.replace(/\.[^.]+$/, "");
+  const { id, space } = await newPage(converted?.title && converted.title !== raw ? converted.title : titleFromFileName(file.name), format);
   const data = await new File(file.uri).bytes();
   const ref = await lumen.files.add({ spaceId: space.id, blockId: id, name: file.name, type: file.type, data });
   // A PDF that's read or marked up keeps showing its own pages; one turned into a document keeps it as the source.
