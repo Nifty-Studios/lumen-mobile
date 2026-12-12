@@ -15,6 +15,7 @@ import { memberOf } from "@lumen/shared/client";
 import { Face } from "../components/Face";
 import { Tap } from "../components/Tap";
 import { useColors } from "../theme";
+import { friendlyError } from "../lib/errors";
 
 export default function Friends() {
   const c = useColors();
@@ -43,7 +44,7 @@ export default function Friends() {
       if (done) setMessage({ text: done });
       return true;
     } catch (e) {
-      setMessage({ text: e instanceof AccountError ? e.message : String(e), error: true });
+      setMessage({ text: friendlyError(e), error: true });
       return false;
     } finally {
       setBusy(false);

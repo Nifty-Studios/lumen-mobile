@@ -14,6 +14,7 @@ import { Tap } from "../components/Tap";
 import FileConverter, { type ConvertResult } from "../reader/convert/FileConverter";
 import { fileBase64, kindOf, saveOpened, takePending, type Look, type OpenIntent } from "../lib/documents";
 import { FONTS, useColors } from "../theme";
+import { friendlyError } from "../lib/errors";
 
 /** Back where the file was picked, or Home when another app opened Lumen with it. */
 const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
@@ -40,7 +41,7 @@ export default function OpenScreen() {
       // Nothing to edit in a scanned PDF: it's kept as its pages instead.
       const scanned = isPdf && !!converted && !converted.blocks.length;
       const id = await saveOpened(file, scanned && i === "edit" ? "markup" : i, l, converted);
-      router.replace(i === "read" ? `/read/${id}` : `/page/${id}`);
+      router.replace(i === "read" ? `/read/${id}` : `/document/${id}`);
     },
     [file, isPdf],
   );
@@ -54,7 +55,7 @@ export default function OpenScreen() {
       if (isPdf && (i === "markup" || (i === "read" && l === "paper"))) return void (await open(i, l, null));
       setData(await fileBase64(file!));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(friendlyError(e));
     }
   };
 
@@ -67,8 +68,8 @@ export default function OpenScreen() {
 
   const t = c.tokens;
   const colors = useMemo(() => ({ text: c.text, muted: c.muted, solid: c.bg, accent: c.accent, shadow: c.shadow, hover: c.hover, sky: [t.skyTop, t.skyMid, t.skyBottom] as [string, string, string] }), [c.text, c.muted, c.bg, c.accent, c.shadow, c.hover, t.skyTop, t.skyMid, t.skyBottom]);
-  const onDone = useCallback((r: ConvertResult) => open(intent, look, r).catch((e: Error) => setError(e.message)), [open, intent, look]);
-  const onError = useCallback(async (m: string) => setError(m), []);
+  const onDone = useCallback((r: ConvertResult) => open(intent, look, r).catch((e: unknown) => setError(friendlyError(e))), [open, intent, look]);
+  const onError = useCallback(async (m: string) => setError(friendlyError(m)), []);
   const working = intent === "edit" ? (isPdf ? "Lifting the words off the page" : "Setting it up in Documents") : look === "lumen" ? (isPdf ? "Lifting the words off the page" : "Bringing it into Lumen") : "Opening it";
   // The converter re-sends every prop on each render: keep it as long as what it does is the same.
   const converter = useMemo(

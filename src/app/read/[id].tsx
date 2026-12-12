@@ -27,19 +27,23 @@ import { useColors } from "../../theme";
 const prefs = new File(Paths.document, "reader.json");
 type Leading = "snug" | "comfy" | "airy";
 type Face = "serif" | "sans";
+type Flow = "pages" | "scroll";
 interface Prefs {
   size: number;
   leading: Leading;
   face: Face;
+  /** Turning pages sideways, or scrolling down. */
+  flow: Flow;
 }
 function readPrefs(): Prefs {
-  const out: Prefs = { size: 2, leading: "comfy", face: "serif" };
+  const out: Prefs = { size: 2, leading: "comfy", face: "serif", flow: "pages" };
   try {
     if (!prefs.exists) return out;
     const saved = JSON.parse(prefs.textSync()) as Partial<Prefs>;
     out.size = Math.max(0, Math.min(READER_SIZES.length - 1, Number(saved.size ?? 2)));
     if (saved.leading === "snug" || saved.leading === "airy") out.leading = saved.leading;
     if (saved.face === "sans") out.face = "sans";
+    if (saved.flow === "scroll") out.flow = "scroll";
   } catch {
     // Unreadable: the defaults.
   }
@@ -65,7 +69,7 @@ export default function ReadScreen() {
   const readOnly = useLive(() => lumen.roleOf(id), [id]) === "viewer";
   const [typo, setTypo] = useState(readPrefs);
   const [round, setRound] = useState(0);
-  const { size, leading, face } = typo;
+  const { size, leading, face, flow } = typo;
 
   const format = (page?.format ?? {}) as Record<string, unknown>;
   const isPdf = !!format.pdf;
@@ -159,7 +163,7 @@ export default function ReadScreen() {
     const p = await lumen.getBlock(id);
     // Edited from the library: it becomes a document too (and stays in the library).
     if (p && !p.format.document) await lumen.store.write([{ table: "block", id, changes: [{ path: ["format", "document"], value: true as never }] }]);
-    router.replace(`/page/${id}`);
+    router.replace(`/document/${id}`);
   }, [id]);
   const onLook = useCallback(
     async (l: "lumen" | "paper") => {
@@ -177,6 +181,13 @@ export default function ReadScreen() {
   const onTypo = useCallback(async (l: Leading, f: Face) => {
     setTypo((t) => {
       const next = { ...t, leading: l, face: f };
+      writePrefs(next);
+      return next;
+    });
+  }, []);
+  const onFlow = useCallback(async (f: Flow) => {
+    setTypo((t) => {
+      const next = { ...t, flow: f };
       writePrefs(next);
       return next;
     });
@@ -235,6 +246,8 @@ export default function ReadScreen() {
           leading={leading}
           face={face}
           onTypo={onTypo}
+          flow={flow}
+          onFlow={onFlow}
           chosenScene={settings.scene}
           shuffle={settings.shuffle}
           mode={settings.theme}
@@ -246,7 +259,7 @@ export default function ReadScreen() {
         />
       ) : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, round, scene, key, skyKey, motion, paused, colors, title, words, pdf, shownLook, size, leading, face, settings.scene, settings.shuffle, settings.theme, insets.top, insets.bottom, readOnly, onSpot, friends, status, borrowedFrom],
+    [ready, round, scene, key, skyKey, motion, paused, colors, title, words, pdf, shownLook, size, leading, face, flow, settings.scene, settings.shuffle, settings.theme, insets.top, insets.bottom, readOnly, onSpot, friends, status, borrowedFrom],
   );
 
   return (

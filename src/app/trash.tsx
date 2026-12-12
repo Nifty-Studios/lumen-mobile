@@ -5,6 +5,7 @@ import { ChoiceSheet } from "../components/Sheets";
 import { lumen } from "../db/lumen";
 import { useLive } from "../data/hooks";
 import { PageRow } from "../components/PageRow";
+import { HomeButton } from "../components/HomeButton";
 import { Icon } from "../components/Icon";
 import { useColors } from "../theme";
 
@@ -18,12 +19,16 @@ export default function Trash() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Stack.Screen
         options={{
-          headerRight: () =>
-            pages?.length ? (
-              <Pressable onPress={() => setForever({ ids: "all", title: `Delete ${pages.length === 1 ? "this page" : `all ${pages.length} pages`} forever?` })} hitSlop={10} style={{ paddingHorizontal: 6, paddingVertical: 4 }}>
-                <Text style={{ color: c.danger, fontWeight: "600", fontSize: 15 }}>Empty</Text>
-              </Pressable>
-            ) : null,
+          headerRight: () => (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {pages?.length ? (
+                <Pressable onPress={() => setForever({ ids: "all", title: `Delete ${pages.length === 1 ? "this page" : `all ${pages.length} pages`} forever?` })} hitSlop={10} style={{ paddingHorizontal: 6, paddingVertical: 4 }}>
+                  <Text style={{ color: c.danger, fontWeight: "600", fontSize: 15 }}>Empty</Text>
+                </Pressable>
+              ) : null}
+              <HomeButton />
+            </View>
+          ),
         }}
       />
       <FlatList

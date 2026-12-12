@@ -33,7 +33,7 @@ export default function Documents() {
         contentContainerStyle={{ padding: 12, paddingBottom: 60 }}
         ListHeaderComponent={
           <View style={{ flexDirection: "row", gap: 10, marginBottom: 10, marginTop: 4 }}>
-            <Tap onPress={() => void createDocument().then((id) => router.push(`/page/${id}`))} style={[styles.button, { backgroundColor: c.accent }]}>
+            <Tap onPress={() => void createDocument().then((id) => router.push(`/document/${id}`))} style={[styles.button, { backgroundColor: c.accent }]}>
               <Icon name="file-plus" size={18} color={c.accentText} />
               <Text style={{ color: c.accentText, fontSize: 15, fontWeight: "600" }}>New document</Text>
             </Tap>
@@ -47,7 +47,7 @@ export default function Documents() {
           <PageRow
             page={item}
             subtitle={edited(item.last_edited_time)}
-            onPress={() => router.push(`/page/${item.id}`)}
+            onPress={() => router.push(`/document/${item.id}`)}
             onLongPress={() =>
               setSheet({
                 title: pageTitle(item),

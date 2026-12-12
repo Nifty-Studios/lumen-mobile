@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { Alert, AppState, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { useEffect, useState } from "react";
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
 import * as Application from "expo-application";
 import type { ReleaseNote } from "@lumen/shared/client";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { canEdit } from "@lumen/shared";
 import { isGroup, memberOf, modeOn, pageTitle, type Modes, type PageNode } from "@lumen/shared/client";
 import { useChannels } from "../lib/friends";
-import type { Space } from "@lumen/shared/schema/client";
 import { moodOf, textOnSky, type ClockFormat } from "@lumen/shared/ambient";
 import type { IconName } from "@lumen/shared/icons";
 import { lumen } from "../db/lumen";
@@ -17,9 +15,9 @@ import { TaskRow } from "../components/TaskRow";
 import { session } from "../lib/session";
 import { createDocument, openToRead } from "../lib/documents";
 import { useReadingList, ReadingRows } from "../components/ReadingList";
-import { PageRow } from "../components/PageRow";
 import { Icon } from "../components/Icon";
-import { ChoiceSheet, NameDialog, type Choice } from "../components/Sheets";
+import { ChoiceSheet, type Choice } from "../components/Sheets";
+import { newPage } from "./notes";
 import { SkyCard } from "../ambient/SkyCard";
 import { sceneStaged } from "../ambient/SceneLayer";
 import { sceneHasView, sceneOf } from "@lumen/shared/scenes";
@@ -34,33 +32,8 @@ import { BirthdayPrompt } from "../components/Birthday";
 import { useCalendarVersion } from "./calendar";
 import { Tap } from "../components/Tap";
 
-interface Row {
-  node: PageNode;
-  depth: number;
-  /** Can add and remove pages here. */
-  editable: boolean;
-  /** First row of "Shared with me". */
-  sharedStart?: boolean;
-}
-
-/** Pages open when expanded; groups are open unless collapsed (both kept in `toggled`). */
-const isOpen = (node: PageNode, toggled: Set<string>) => (isGroup(node.page) ? !toggled.has(node.page.id) : toggled.has(node.page.id));
-const flatten = (nodes: PageNode[], toggled: Set<string>, editable: boolean, depth = 0): Row[] =>
-  nodes.flatMap((node) => [
-    { node, depth, editable },
-    ...(isOpen(node, toggled) ? flatten(node.children, toggled, editable, isGroup(node.page) ? depth : depth + 1) : []),
-  ]);
-
 /** How far the home sheet comes up over the sky card. */
 const SHEET_OVERLAP = 26;
-
-async function newPage(parentId: string | null, spaceId?: string) {
-  // A page inside a shared page belongs to that page's workspace, which may not be on this phone.
-  const space = spaceId ? ({ id: spaceId } as Space) : await lumen.getSpace();
-  if (!space) return;
-  const id = await lumen.createPage(space, parentId);
-  router.push(`/page/${id}`);
-}
 
 function timeParts(date: Date, format: ClockFormat) {
   const opts: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
@@ -291,47 +264,6 @@ function FriendsCard() {
   );
 }
 
-/** Opening files, Reading and Documents, and what was read lately. */
-function FilesCard({ modes }: { modes: Modes }) {
-  const c = useColors();
-  const recent = useReadingList();
-  const reading = modeOn(modes, "reading");
-  const documents = modeOn(modes, "documents");
-  return (
-    <View style={[styles.card, { backgroundColor: c.hover, paddingHorizontal: 4, paddingBottom: 6 }]}>
-      <Tap onPress={() => void openToRead()} android_ripple={{ color: c.active }} style={styles.openRow}>
-        <View style={[styles.openTile, { backgroundColor: c.accent }]}>
-          <Icon name="folder-open" size={19} color={c.accentText} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: c.text, fontSize: 15.5, fontWeight: "600" }}>Open a PDF, Word or ePub file</Text>
-          <Text style={{ color: c.muted, fontSize: 13, marginTop: 1 }}>{reading && documents ? "Read it, or edit it in Documents." : reading ? "Read it over your theme." : "Edit it in Documents."}</Text>
-        </View>
-      </Tap>
-      <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingTop: 4 }}>
-        {reading ? (
-          <Tap onPress={() => router.push("/reading")} style={[styles.chip, { backgroundColor: c.active }]}>
-            <Icon name="library" size={15} color={c.text} />
-            <Text style={{ color: c.text, fontSize: 13.5 }}>Reading</Text>
-          </Tap>
-        ) : null}
-        {documents ? (
-          <Tap onPress={() => router.push("/documents")} style={[styles.chip, { backgroundColor: c.active }]}>
-            <Icon name="file-text" size={15} color={c.text} />
-            <Text style={{ color: c.text, fontSize: 13.5 }}>Documents</Text>
-          </Tap>
-        ) : null}
-      </View>
-      {reading && recent?.length ? (
-        <>
-          <Text style={{ color: c.faint, fontSize: 11, letterSpacing: 1.5, fontWeight: "600", paddingHorizontal: 10, paddingTop: 12 }}>CONTINUE READING</Text>
-          <ReadingRows list={recent} limit={2} />
-        </>
-      ) : null}
-    </View>
-  );
-}
-
 /** Coming back to Lumen without a birthday on file: ask once (later again after "Not now"). */
 function AskBirthday() {
   const [open, setOpen] = useState(false);
@@ -484,88 +416,82 @@ function RoundButton({ icon, ink, onPress, label }: { icon: IconName; ink: strin
   );
 }
 
+/** Every part of Lumen, one tap away: the way into each section, with a word on what's there. */
+function Sections({ modes }: { modes: Modes }) {
+  const c = useColors();
+  const { user } = useAccount();
+  const today = todayYmd();
+  const { invites } = useChannels();
+  const recent = useReadingList();
+  const info = useLive(async () => {
+    const space = await lumen.getSpace();
+    const count = (nodes: PageNode[]): number => nodes.reduce((n, x) => n + (isGroup(x.page) ? 0 : 1) + count(x.children), 0);
+    const tree = space ? (await lumen.pageTree(space)).filter((n) => !n.page.format.project && !n.page.format.document && !n.page.format.library) : [];
+    const tasks = modes.tasks ? (await lumen.tasks.load()).tasks.filter((t) => !t.parentId && (bucketOf(t, today) === "today" || bucketOf(t, today) === "overdue")).length : 0;
+    const events = await lumen.calendar.between(today, addDays(today, 6));
+    return {
+      pages: count(tree),
+      tasks,
+      next: events[0] ? `${events[0].event.title || "Untitled"} · ${events[0].date === today ? "today" : new Date(events[0].date + "T12:00").toLocaleDateString(undefined, { weekday: "short" })}` : null,
+      projects: modes.writing ? (await lumen.writing.projects()).length : 0,
+    };
+  }, [today]);
+  const reading = recent?.[0];
+  const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const tiles: { key: string; icon: IconName; title: string; note: string; go: () => void; on: boolean; badge?: number }[] = [
+    { key: "notes", icon: "notebook-text", title: "Notes", note: info ? plural(info.pages, "page") : "Your pages", go: () => router.push("/notes"), on: modes.notes },
+    { key: "tasks", icon: "circle-check-big", title: "Tasks", note: info ? (info.tasks ? `${info.tasks} for today` : "Nothing due today") : "Your to-dos", go: () => router.push("/tasks"), on: modes.tasks },
+    { key: "calendar", icon: "calendar-days", title: "Calendar", note: info?.next ?? "Nothing this week", go: () => router.push("/calendar"), on: true },
+    { key: "writing", icon: "pen-line", title: "Writing", note: info ? plural(info.projects, "project") : "Your projects", go: () => router.push("/writing"), on: modes.writing },
+    { key: "documents", icon: "file-text", title: "Documents", note: "Write like in Word", go: () => router.push("/documents"), on: modeOn(modes, "documents") },
+    { key: "reading", icon: "library", title: "Reading", note: reading ? `${reading.title} · ${Math.round(reading.progress * 100)}%` : "Books and PDFs", go: () => router.push("/reading"), on: modeOn(modes, "reading") },
+    { key: "friends", icon: "users", title: "Friends", note: invites.length ? plural(invites.length, "invite to read", "invites to read") : user ? "Read together" : "Sign in to add friends", go: () => router.push("/friends"), on: true, badge: invites.length },
+    { key: "open", icon: "folder-open", title: "Open a file", note: "PDF, Word or ePub", go: () => void openToRead(), on: modeOn(modes, "reading") || modeOn(modes, "documents") },
+  ];
+  const shown = tiles.filter((t) => t.on);
+  return (
+    <View style={styles.grid}>
+      {shown.map((t) => (
+        <Tap key={t.key} onPress={t.go} android_ripple={{ color: c.active, borderless: false }} style={[styles.tile, { backgroundColor: c.hover }]} accessibilityLabel={t.title}>
+          <View style={[styles.tileIcon, { backgroundColor: c.accentSoft }]}>
+            <Icon name={t.icon} size={20} color={c.accent} />
+            {t.badge ? <View style={[styles.tileBadge, { backgroundColor: c.accent, borderColor: c.hover }]} /> : null}
+          </View>
+          <Text style={{ color: c.text, fontFamily: FONTS.serif, fontSize: 17.5, marginTop: 10 }} numberOfLines={1}>
+            {t.title}
+          </Text>
+          <Text style={{ color: c.muted, fontSize: 12.5, marginTop: 2 }} numberOfLines={1}>
+            {t.note}
+          </Text>
+        </Tap>
+      ))}
+    </View>
+  );
+}
+
+/** What you were reading, to pick it up again. */
+function ContinueReading() {
+  const c = useColors();
+  const recent = useReadingList();
+  if (!recent?.length) return null;
+  return (
+    <View style={[styles.card, { backgroundColor: c.hover, paddingHorizontal: 4, paddingBottom: 6 }]}>
+      <Pressable onPress={() => router.push("/reading")} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 10, marginBottom: 2 }}>
+        <Text style={{ color: c.faint, fontSize: 11, letterSpacing: 1.5, fontWeight: "600", flex: 1 }}>CONTINUE READING</Text>
+        <Text style={{ color: c.muted, fontSize: 13 }}>Library</Text>
+        <Icon name="chevron-right" size={15} color={c.muted} />
+      </Pressable>
+      <ReadingRows list={recent} limit={2} />
+    </View>
+  );
+}
+
 export default function Home() {
   const c = useColors();
   const modes = useModes() ?? { tasks: true, notes: true, writing: false };
-  // Bumped when the workspace is switched (a phone-local choice, not a data change).
-  const [picked, setPicked] = useState(0);
-  const data = useLive(async () => {
-    const space = await lumen.getSpace();
-    const spaces = await lumen.listSpaces();
-    const shared = await lumen.sharedPages();
-    return {
-      space,
-      spaces,
-      role: spaces.find((s) => s.space.id === space?.id)?.role,
-      // Writing projects live under Writing, documents under Documents, books under Reading.
-      tree: space ? (await lumen.pageTree(space)).filter((n) => !n.page.format.project && !n.page.format.document && !n.page.format.library) : [],
-      // pageTree only reads `pages`, so shared pages make a little tree of their own.
-      shared: (await lumen.pageTree({ pages: shared.map((s) => s.page.id) } as Space)).map((node) => ({
-        node,
-        role: shared.find((s) => s.page.id === node.page.id)?.role,
-      })),
-    };
-  }, [picked]);
-  useFocusEffect(useCallback(() => setPicked((n) => n + 1), []));
-  const tree = data?.tree;
-  const trashCount = useLive(async () => (await lumen.trashedPages()).length, []) ?? 0;
-  const [open, setOpen] = useState<Set<string>>(new Set());
-
-  const toggle = (id: string) =>
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-
   const [sheet, setSheet] = useState<{ title: string; choices: Choice[] }>();
-  const [naming, setNaming] = useState<{ title: string; initial?: string; save: (name: string) => void }>();
-
-  /** Everywhere a page can go: the top level, groups and other pages (not itself or inside it). */
-  const moveTargets = (node: PageNode): Choice[] => {
-    const out: Choice[] = node.page.parent_table === "space" ? [] : [{ label: "Top level", icon: "layers", onPress: () => void lumen.movePage(node.page.id, null) }];
-    const walk = (nodes: PageNode[], depth: number) => {
-      for (const n of nodes) {
-        if (n.page.id === node.page.id) continue;
-        out.push({
-          label: pageTitle(n.page),
-          icon: isGroup(n.page) ? "folder" : "file-text",
-          depth,
-          checked: n.page.id === node.page.parent_id,
-          onPress: () => void lumen.movePage(node.page.id, n.page.id).catch((e) => Alert.alert("Can't move it there", String(e?.message ?? e))),
-        });
-        walk(n.children, depth + 1);
-      }
-    };
-    walk(data?.tree ?? [], 0);
-    return out;
-  };
-
-  const actions = (node: PageNode) => {
-    const group = isGroup(node.page);
-    setSheet({
-      title: pageTitle(node.page),
-      choices: group
-        ? [
-            { label: "Add a page to this group", icon: "plus", onPress: () => void newPage(node.page.id, node.page.space_id) },
-            { label: "Rename group", icon: "pencil", onPress: () => setNaming({ title: "Rename group", initial: pageTitle(node.page), save: (n) => void lumen.renamePage(node.page.id, n) }) },
-            {
-              label: "Remove group (its pages stay)",
-              icon: "trash",
-              danger: true,
-              onPress: async () => {
-                for (const child of node.children) await lumen.movePage(child.page.id, null);
-                await lumen.setPageAlive(node.page.id, false);
-              },
-            },
-          ]
-        : [
-            { label: "Add sub-page", icon: "plus", onPress: () => void newPage(node.page.id, node.page.space_id).then(() => setOpen((p) => new Set(p).add(node.page.id))) },
-            { label: "Move to…", icon: "folder", onPress: () => setTimeout(() => setSheet({ title: `Move “${pageTitle(node.page)}” to`, choices: moveTargets(node) }), 50) },
-            { label: "Move to trash", icon: "trash", danger: true, onPress: () => void lumen.setPageAlive(node.page.id, false) },
-          ],
-    });
-  };
+  const { channels, invites, me } = useChannels();
+  const together = invites.length > 0 || channels.some((ch) => !ch.closed_at && memberOf(ch, me)?.status === "joined");
 
   return (
     <View style={{ flex: 1, backgroundColor: c.tokens.skyBottom }}>
@@ -574,111 +500,31 @@ export default function Home() {
           setSheet({
             title: "New",
             choices: [
-              { label: "New page", icon: "file-plus", onPress: () => void newPage(null) },
+              ...(modes.notes ? [{ label: "New page", icon: "file-plus" as const, onPress: () => void newPage(null) }] : []),
+              ...(modes.tasks ? [{ label: "New task", icon: "circle-check-big" as const, onPress: () => router.push("/tasks") }] : []),
+              { label: "New event", icon: "calendar-plus" as const, onPress: () => router.push("/event") },
+              ...(modeOn(modes, "documents") ? [{ label: "New document", icon: "file-text" as const, onPress: () => void createDocument().then((id) => router.push(`/document/${id}`)) }] : []),
+              ...(modes.writing ? [{ label: "New writing project", icon: "pen-line" as const, onPress: () => router.push("/writing/new") }] : []),
               ...(modeOn(modes, "reading") || modeOn(modes, "documents") ? [{ label: "Open a PDF, Word or ePub file", icon: "folder-open" as const, onPress: () => void openToRead() }] : []),
-              ...(modeOn(modes, "documents") ? [{ label: "New document", icon: "file-text" as const, onPress: () => void createDocument().then((id) => router.push(`/page/${id}`)) }] : []),
             ],
           })
         }
       />
       <View style={[styles.sheet, { backgroundColor: c.bg, shadowColor: "#000" }]}>
-        <FlatList
-          data={
-            data && modes.notes
-              ? [
-                  ...flatten(data.tree, open, canEdit(data.role)),
-                  ...data.shared.flatMap(({ node, role }, i) =>
-                    flatten([node], open, canEdit(role)).map((r, j) => ({ ...r, sharedStart: i === 0 && j === 0 })),
-                  ),
-                ]
-              : []
-          }
-          keyExtractor={(r) => r.node.page.id}
-          contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 10, paddingBottom: 40 }}
-          ListHeaderComponent={
-            <>
-              <WhatsNewCard />
-              <UpdateCard />
-              <AccountCard />
-              {modes.tasks ? <TasksCard /> : null}
-              <TodayCard />
-              {modes.writing ? <WritingCard /> : null}
-              {modeOn(modes, "reading") || modeOn(modes, "documents") ? <FilesCard modes={modes} /> : null}
-              <FriendsCard />
-              {data && data.spaces.length > 1 && data.space ? (
-                <Pressable
-                  onPress={() =>
-                    setSheet({
-                      title: "Workspaces",
-                      choices: data.spaces.map((s) => ({
-                        label: `${s.space.name}${s.role === "owner" ? "" : s.role === "editor" ? " · can edit" : " · can view"}`,
-                        icon: "layers",
-                        checked: s.space.id === data.space?.id,
-                        onPress: () => void lumen.setCurrentSpace(s.space.id).then(() => setPicked((n) => n + 1)),
-                      })),
-                    })
-                  }
-                  style={styles.spaceRow}
-                >
-                  <Text style={{ color: c.text, fontSize: 16, fontWeight: "600" }} numberOfLines={1}>
-                    {data.space.name}
-                  </Text>
-                  <Icon name="chevrons-up-down" size={15} color={c.faint} />
-                </Pressable>
-              ) : null}
-              {modes.notes ? (
-              <View style={styles.pagesHeader}>
-                <Text style={[styles.section, { color: c.faint, flex: 1 }]}>PAGES</Text>
-                {data?.space && canEdit(data.role) ? (
-                  <Pressable
-                    hitSlop={8}
-                    onPress={() => setNaming({ title: "New group", save: (name) => void lumen.createGroup(data.space!, name) })}
-                    style={styles.newGroup}
-                  >
-                    <Icon name="folder" size={15} color={c.faint} />
-                    <Text style={{ color: c.faint, fontSize: 12.5 }}>New group</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-              ) : null}
-            </>
-          }
-          renderItem={({ item: { node, depth, editable, sharedStart } }) => (
-            <>
-            {sharedStart ? <Text style={[styles.section, { color: c.faint, marginTop: 14 }]}>SHARED WITH ME</Text> : null}
-            {isGroup(node.page) ? (
-              <Pressable onPress={() => toggle(node.page.id)} onLongPress={editable ? () => actions(node) : undefined} style={styles.groupRow}>
-                <Icon name={isOpen(node, open) ? "chevron-down" : "chevron-right"} size={14} color={c.faint} />
-                <Text style={{ color: c.faint, fontSize: 12, letterSpacing: 1.4, fontWeight: "600", flex: 1 }} numberOfLines={1}>
-                  {pageTitle(node.page).toUpperCase()}
-                </Text>
-                {node.children.length === 0 ? <Text style={{ color: c.faint, fontSize: 12 }}>empty</Text> : null}
-              </Pressable>
-            ) : (
-            <PageRow
-              page={node.page}
-              depth={depth}
-              expanded={open.has(node.page.id)}
-              hasChildren={node.children.length > 0}
-              onToggle={() => toggle(node.page.id)}
-              onPress={() => router.push(`/page/${node.page.id}`)}
-              onLongPress={editable ? () => actions(node) : undefined}
-            />
-            )}
-            </>
-          )}
-          ListEmptyComponent={tree && modes.notes ? <Text style={{ color: c.muted, padding: 24, textAlign: "center" }}>No pages yet. Tap + to start one.</Text> : undefined}
-          ListFooterComponent={
-            !modes.notes ? undefined : <Tap onPress={() => router.push("/trash")} android_ripple={{ color: c.hover }} style={styles.trash}>
-              <Icon name="trash" size={18} color={c.muted} />
-              <Text style={{ color: c.muted, fontSize: 15 }}>Trash{trashCount ? ` · ${trashCount}` : ""}</Text>
-            </Tap>
-          }
-        />
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 10, paddingBottom: 90 }}>
+          <WhatsNewCard />
+          <UpdateCard />
+          <AccountCard />
+          <Sections modes={modes} />
+          {modes.tasks ? <TasksCard /> : null}
+          <TodayCard />
+          {modeOn(modes, "reading") ? <ContinueReading /> : null}
+          {together ? <FriendsCard /> : null}
+          {modes.writing ? <WritingCard /> : null}
+        </ScrollView>
       </View>
       <AskBirthday />
       <ChoiceSheet title={sheet?.title} choices={sheet?.choices ?? []} onClose={() => setSheet(undefined)} />
-      <NameDialog title={naming?.title} initial={naming?.initial} onSave={(n) => naming?.save(n)} onClose={() => setNaming(undefined)} />
     </View>
   );
 }
@@ -704,5 +550,8 @@ const styles = StyleSheet.create({
   openRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 14 },
   openTile: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12 },
-  trash: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 14, marginTop: 10, borderRadius: 14 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 4, marginBottom: 8 },
+  tile: { width: "48.8%", flexGrow: 1, borderRadius: 18, padding: 14, overflow: "hidden" },
+  tileIcon: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  tileBadge: { position: "absolute", top: -2, right: -2, width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
 });

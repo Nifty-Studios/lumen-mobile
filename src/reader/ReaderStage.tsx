@@ -70,6 +70,9 @@ export interface ReaderStageProps {
   leading: "snug" | "comfy" | "airy";
   face: "serif" | "sans";
   onTypo: (leading: "snug" | "comfy" | "airy", face: "serif" | "sans") => Promise<void>;
+  /** "pages": turned sideways one at a time; "scroll": one long column, scrolled up and down. */
+  flow: "pages" | "scroll";
+  onFlow: (flow: "pages" | "scroll") => Promise<void>;
   /** The theme as chosen (not the shuffle's pick), whether it shuffles, and light or dark. */
   chosenScene: SceneId | null;
   shuffle: boolean;
@@ -113,7 +116,8 @@ const Glyph = memo(function Glyph({ name, size = 18 }: { name: IconName; size?: 
 });
 
 export default function ReaderStage(props: ReaderStageProps) {
-  const { scene, look, moment, motion, paused, colors, title, blocks, pdf, reading, start, size, top, bottom, canEdit, canSwitch, leading, face } = props;
+  const { scene, look, moment, motion, paused, colors, title, blocks, pdf, reading, start, size, top, bottom, canEdit, canSwitch, leading, face, flow } = props;
+  const scrolling = flow === "scroll";
   const { w: W, h: H } = useViewport();
   const [chrome, setChrome] = useState(true);
   const [scenery, setScenery] = useState(false);
@@ -171,6 +175,11 @@ export default function ReaderStage(props: ReaderStageProps) {
     const t = e.changedTouches[0];
     touch.current = null;
     if (!from || !t) return;
+    if (scrolling) {
+      // Scrolling reads on; only a still tap shows or hides the controls.
+      if (Math.abs(t.clientX - from.x) < 10 && Math.abs(t.clientY - from.y) < 10 && Date.now() - from.t < 500) setChrome((c) => !c);
+      return;
+    }
     const dx = t.clientX - from.x;
     const dy = t.clientY - from.y;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
@@ -193,8 +202,12 @@ export default function ReaderStage(props: ReaderStageProps) {
 
       {/* The book. */}
       <div className="rd-card" style={{ left: card.left, right: card.right, top: card.top, bottom: card.bottom }} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        {blocks ? (
+        {blocks && scrolling ? (
+          <TextScroll key={`s-${reading}-${size}-${leading}-${face}`} blocks={blocks} width={cardW} height={cardH} size={READER_SIZES[size] ?? 17} leading={LEADINGS[leading]} face={FACES[face]} start={start} onSpot={onSpot} turnRef={turnRef} />
+        ) : blocks ? (
           <TextPages key={`${reading}-${size}-${leading}-${face}`} blocks={blocks} width={cardW} height={cardH} size={READER_SIZES[size] ?? 17} leading={LEADINGS[leading]} face={FACES[face]} start={start} onSpot={onSpot} turnRef={turnRef} />
+        ) : pdf && scrolling ? (
+          <PdfScroll key="pdf-s" pdf={pdf} width={cardW} height={cardH} start={start} onSpot={onSpot} turnRef={turnRef} />
         ) : pdf ? (
           <PdfPages key="pdf" pdf={pdf} width={cardW} height={cardH} start={start} onSpot={onSpot} turnRef={turnRef} />
         ) : (
@@ -261,6 +274,19 @@ export default function ReaderStage(props: ReaderStageProps) {
                 </button>
                 <button className={`rd-seg ${reading === "paper" ? "on" : ""}`} onClick={() => void props.onLook("paper")}>
                   <Glyph name="file" size={15} /> On white
+                </button>
+              </div>
+            </>
+          )}
+          {(blocks || pdf) && (
+            <>
+              <div className="rd-label">Page turning</div>
+              <div className="rd-row">
+                <button className={`rd-seg ${!scrolling ? "on" : ""}`} onClick={() => void props.onFlow("pages")}>
+                  <Glyph name="book-open" size={15} /> Side to side
+                </button>
+                <button className={`rd-seg ${scrolling ? "on" : ""}`} onClick={() => void props.onFlow("scroll")}>
+                  <Glyph name="scroll-text" size={15} /> Scroll down
                 </button>
               </div>
             </>
@@ -480,3 +506,143 @@ function PdfPages({ pdf, width, height, start, onSpot, turnRef }: PagedProps & {
     </div>
   );
 }
+
+/** Where a scrolled column is, as a fraction, and as "screens" for the page count. */
+function useScrollSpot(box: React.RefObject<HTMLDivElement | null>, ready: boolean, start: number, onSpot: (view: number, views: number) => void, turnRef: PagedProps["turnRef"]) {
+  const placed = useRef(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !ready || placed.current) return;
+    placed.current = true;
+    el.scrollTop = start * Math.max(0, el.scrollHeight - el.clientHeight);
+  }, [ready, start, box]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !ready) return;
+    let frame = 0;
+    const report = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const max = Math.max(1, el.scrollHeight - el.clientHeight);
+        const views = Math.max(1, Math.ceil(el.scrollHeight / Math.max(1, el.clientHeight)));
+        const at = el.scrollHeight <= el.clientHeight ? 0 : el.scrollTop / max;
+        onSpot(Math.round(at * (views - 1)), views);
+      });
+    };
+    report();
+    el.addEventListener("scroll", report, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener("scroll", report);
+    };
+  }, [ready, box, onSpot]);
+  turnRef.current = (by) => box.current?.scrollBy({ top: by * (box.current.clientHeight - 60), behavior: "smooth" });
+}
+
+/** Lumen's text as one long column, read by scrolling down. */
+function TextScroll({ blocks, width, height, size, leading, face, start, onSpot, turnRef }: PagedProps & { blocks: PartialBlock[]; size: number; leading: number; face: string }) {
+  const [text, setText] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    void toHtml(blocks).then((h) => live && setText(h), () => live && setText(""));
+    return () => {
+      live = false;
+    };
+  }, [blocks]);
+  const box = useRef<HTMLDivElement>(null);
+  useScrollSpot(box, text !== undefined, start, onSpot, turnRef);
+  const pad = Math.round(Math.min(30, Math.max(20, width * 0.06)));
+  const inner = useMemo(() => ({ __html: text ?? "" }), [text]);
+  if (text === undefined) return <div className="rd-empty">Opening…</div>;
+  if (!text.trim()) return <div className="rd-empty">There are no words in this document yet.</div>;
+  return (
+    <div ref={box} className="rd-scroll" style={{ width, height }}>
+      <div className="rd-flow rd-flow-scroll" style={{ padding: `${pad}px ${pad}px 90px`, fontSize: size, lineHeight: leading, fontFamily: face }} dangerouslySetInnerHTML={inner} />
+    </div>
+  );
+}
+
+/** A PDF's pages one under another, each drawn when it comes near the screen. */
+function PdfScroll({ pdf, width, height, start, onSpot, turnRef }: PagedProps & { pdf: string }) {
+  const [doc, setDoc] = useState<PdfDoc | null>();
+  const [ratio, setRatio] = useState(1.414);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const lib = await loadPdfJs();
+        const bytes = Uint8Array.from(atob(pdf), (ch) => ch.charCodeAt(0));
+        const d = await lib.getDocument({ data: bytes }).promise;
+        const first = await d.getPage(1);
+        const vp = first.getViewport({ scale: 1 });
+        if (!live) return;
+        setRatio(vp.height / vp.width);
+        setDoc(d);
+      } catch (e) {
+        console.error(e);
+        if (live) setDoc(null);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [pdf]);
+  const box = useRef<HTMLDivElement>(null);
+  useScrollSpot(box, !!doc, start, onSpot, turnRef);
+  const pageW = width - 16;
+  if (doc === undefined) return <div className="rd-empty">Opening the PDF…</div>;
+  if (doc === null) return <div className="rd-empty">This PDF couldn&apos;t be opened here.</div>;
+  return (
+    <div ref={box} className="rd-scroll" style={{ width, height }}>
+      <div style={{ padding: "8px 8px 90px", display: "flex", flexDirection: "column", gap: 10 }}>
+        {Array.from({ length: doc.numPages }, (_, i) => (
+          <PdfSheet key={i} doc={doc} index={i} width={pageW} height={Math.round(pageW * ratio)} root={box} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One PDF page in the scrolled column: drawn when near the screen, let go when far away. */
+function PdfSheet({ doc, index, width, height, root }: { doc: PdfDoc; index: number; width: number; height: number; root: React.RefObject<HTMLDivElement | null> }) {
+  const holder = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = holder.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setNear(!!e?.isIntersecting), { root: root.current, rootMargin: "120% 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [root]);
+  useEffect(() => {
+    if (!near) return;
+    let cancelled = false;
+    let task: { cancel: () => void; promise: Promise<unknown> } | undefined;
+    void (async () => {
+      const page = await doc.getPage(index + 1);
+      const c = canvas.current;
+      if (cancelled || !c) return;
+      const base = page.getViewport({ scale: 1 });
+      const dpr = Math.min(2, window.devicePixelRatio || 2);
+      const vp = page.getViewport({ scale: (width / base.width) * dpr });
+      c.width = Math.round(vp.width);
+      c.height = Math.round(vp.height);
+      task = page.render({ canvas: c, canvasContext: c.getContext("2d")!, viewport: vp });
+      await task.promise.catch(() => {});
+    })();
+    return () => {
+      cancelled = true;
+      task?.cancel();
+      const c = canvas.current;
+      // Far away again: give the memory back.
+      if (c) c.width = c.height = 0;
+    };
+  }, [near, doc, index, width]);
+  return (
+    <div ref={holder} className="rd-sheet" style={{ width, height }}>
+      <canvas ref={canvas} style={{ width, height }} />
+    </div>
+  );
+}
+

@@ -9,6 +9,7 @@ import { StatusBar } from "expo-status-bar";
 import { useFonts, Fraunces_300Light, Fraunces_600SemiBold } from "@expo-google-fonts/fraunces";
 import { lumen } from "../db/lumen";
 import { AmbientProvider } from "../ambient/AmbientProvider";
+import { warmSpelling } from "../lib/spell";
 import { SceneGround } from "../ambient/SceneLayer";
 import { AuthScreen } from "../components/AuthScreen";
 import { NoticeBanner, playChime } from "../components/NoticeBanner";
@@ -16,6 +17,7 @@ import { updates } from "../lib/updates";
 import * as Notifications from "expo-notifications";
 import { setStarted, startSystemNotifications, type NotificationData } from "../lib/system-notifications";
 import { openNotificationData } from "../lib/notifications";
+import { HomeButton } from "../components/HomeButton";
 import { notificationData } from "../lib/push";
 import { LoadingMark, WelcomeVideo } from "../components/Intro";
 import { FONTS, useColors } from "../theme";
@@ -33,6 +35,8 @@ export default function RootLayout() {
         // First launch on this phone: the welcome animation plays before sign-in.
         if (needsAuth && !lumen.getSettings().welcomed) setWelcome(true);
         setBoot({ ready: true, auth: needsAuth });
+        // The dictionary loads in native code while Home settles, ready for the first page.
+        if (lumen.getSettings().spellcheck) setTimeout(warmSpelling, 2500);
       },
       (e) => setBoot({ error: String(e) }),
     );
@@ -92,7 +96,13 @@ export default function RootLayout() {
   if (boot.error)
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#0b0c1a", padding: 24 }}>
-        <Text style={{ color: "#ff8a80" }}>Lumen could not start: {boot.error}</Text>
+        <Text style={{ color: "#f4f1ea", fontSize: 18, textAlign: "center" }}>Lumen couldn&apos;t open</Text>
+        <Text style={{ color: "#a9adc4", fontSize: 14, lineHeight: 20, textAlign: "center", marginTop: 8 }}>
+          Close Lumen and open it again. If it keeps happening, restarting your phone usually helps. Your notes are safe on this phone.
+        </Text>
+        <Text style={{ color: "#5d6280", fontSize: 11, textAlign: "center", marginTop: 18 }} selectable>
+          {boot.error}
+        </Text>
       </View>
     );
   if (!boot.ready || !fonts) return <LoadingMark />;
@@ -188,13 +198,17 @@ function ThemedStack() {
           headerTitleStyle: { fontFamily: FONTS.serif, fontSize: 19 },
           headerShadowVisible: false,
           contentStyle: { backgroundColor: c.bg },
+          // Every screen has a way straight back Home (screens with their own buttons add it too).
+          headerRight: () => <HomeButton />,
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="page/[id]" options={{ title: "" }} />
         <Stack.Screen name="search" options={{ title: "Search", animation: "fade" }} />
+        <Stack.Screen name="notes" options={{ title: "Notes" }} />
         <Stack.Screen name="trash" options={{ title: "Trash" }} />
-        <Stack.Screen name="settings" options={{ title: "Settings" }} />
+        <Stack.Screen name="settings/index" options={{ title: "Settings" }} />
+        <Stack.Screen name="settings/[group]" options={{ title: "" }} />
         <Stack.Screen name="signin" options={{ headerShown: false, animation: "fade" }} />
         <Stack.Screen name="share/[id]" options={{ title: "Share" }} />
         <Stack.Screen name="inbox" options={{ title: "Notifications" }} />

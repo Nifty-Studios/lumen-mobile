@@ -129,10 +129,17 @@ export function AmbientProvider({ children }: { children: ReactNode }) {
     let alive = true;
     const check = () => lumen.calendar.celebration().then((c) => alive && setToday((cur) => (cur?.event.id === c?.event.id && cur?.greeting === c?.greeting ? cur : c)), () => {});
     check();
-    const offData = lumen.onChange(check);
+    // Typing saves every few hundred milliseconds; the day's celebration only needs a look once things settle.
+    let queued: ReturnType<typeof setTimeout> | undefined;
+    const later = () => {
+      clearTimeout(queued);
+      queued = setTimeout(check, 1500);
+    };
+    const offData = lumen.onChange(later);
     const offProfile = lumen.profile.onChange(check);
     return () => {
       alive = false;
+      clearTimeout(queued);
       offData();
       offProfile();
     };

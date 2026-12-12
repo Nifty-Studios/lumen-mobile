@@ -5,6 +5,7 @@ import type { Block } from "@lumen/shared/schema/client";
 import { lumen } from "../db/lumen";
 import { PageRow } from "../components/PageRow";
 import { Icon } from "../components/Icon";
+import { pageRoute } from "../lib/documents";
 import { useColors } from "../theme";
 
 interface Hit {
@@ -50,7 +51,7 @@ export default function Search() {
         keyExtractor={(h) => h.page.id}
         contentContainerStyle={{ paddingHorizontal: 8 }}
         ListEmptyComponent={query ? <Text style={{ color: c.muted, padding: 24, textAlign: "center" }}>Nothing found for “{query}”</Text> : undefined}
-        renderItem={({ item }) => <PageRow page={item.page} subtitle={item.snippet} onPress={() => router.replace(`/page/${item.page.id}`)} />}
+        renderItem={({ item }) => <PageRow page={item.page} subtitle={item.snippet} onPress={() => router.replace(pageRoute(item.page) as never)} />}
       />
     </View>
   );

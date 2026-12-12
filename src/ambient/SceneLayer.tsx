@@ -3,6 +3,7 @@
 // ground along the bottom of every screen. The same art as the desktop, drawn still: it
 // changes with the light, the weather and the day, not by itself.
 
+import { usePathname } from "expo-router";
 import { memo, useEffect, useMemo, useState } from "react";
 import { Keyboard, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SvgXml } from "react-native-svg";
@@ -79,6 +80,9 @@ export const SceneGround = memo(function SceneGround() {
   const { scene, look, key } = useSceneLook();
   const { width } = useWindowDimensions();
   const [typing, setTyping] = useState(false);
+  // Documents have their own ribbon along the bottom; the reader draws its own world.
+  const path = usePathname();
+  const away = path.startsWith("/document/") || path.startsWith("/read/");
   useEffect(() => {
     const show = Keyboard.addListener("keyboardDidShow", () => setTyping(true));
     const hide = Keyboard.addListener("keyboardDidHide", () => setTyping(false));
@@ -91,7 +95,7 @@ export const SceneGround = memo(function SceneGround() {
   const artWidth = Math.round(width / scale);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const xml = useMemo(() => (scene ? sceneFloor(scene, look, artWidth).svg : null), [scene, key, artWidth]);
-  if (!xml || typing) return null;
+  if (!xml || typing || away) return null;
   return (
     <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: SCENE_FLOOR_HEIGHT * scale }} pointerEvents="none">
       <SvgXml xml={xml} width={width} height={SCENE_FLOOR_HEIGHT * scale} />

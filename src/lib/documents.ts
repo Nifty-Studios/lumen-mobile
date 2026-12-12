@@ -178,3 +178,27 @@ export function documentKind(format: Record<string, unknown>): "pdf" | "docx" | 
 }
 
 export type { Space };
+
+/** A PDF kept as its pages, turned into a document you can edit (the PDF stays as its source). */
+export async function makeEditable(id: string, blocks: PartialBlock[]) {
+  const page = await lumen.getBlock(id);
+  if (!page) return;
+  const ref = page.format.pdf as Record<string, unknown> | undefined;
+  await saveBlocks(id, blocks);
+  await lumen.store.write([
+    {
+      table: "block",
+      id,
+      changes: [
+        { path: ["format", "pdf"], value: null as never },
+        ...(ref ? [{ path: ["format", "source"], value: { ...ref, mode: undefined } as never }] : []),
+        { path: ["format", "converted"], value: { at: Date.now(), from: "pdf" } as never },
+        { path: ["format", "document"], value: true as never },
+        ...(page.format.layout ? [] : [{ path: ["format", "layout"], value: LAYOUT as never }]),
+      ],
+    },
+  ]);
+}
+
+/** Where a document opens: Word-style documents in the document editor, everything else as a page. */
+export const pageRoute = (page: { id: string; format: Record<string, unknown> }) => (page.format.document ? `/document/${page.id}` : `/page/${page.id}`);

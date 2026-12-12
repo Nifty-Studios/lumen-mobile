@@ -16,6 +16,7 @@ import { personHue, useChannels, useFriends } from "../lib/friends";
 import { useAccount } from "../data/hooks";
 import { useColors } from "../theme";
 import { Face } from "../components/Face";
+import { friendlyError } from "../lib/errors";
 
 export default function Together() {
   const { channel: channelParam, page, title } = useLocalSearchParams<{ channel?: string; page?: string; title?: string }>();
@@ -55,7 +56,7 @@ export default function Together() {
       await task();
       setPicked([]);
     } catch (e) {
-      setError(e instanceof AccountError ? e.message : String(e));
+      setError(friendlyError(e));
     } finally {
       setBusy(false);
     }

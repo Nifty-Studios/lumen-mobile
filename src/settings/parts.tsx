@@ -1,3 +1,5 @@
+// The parts of Settings, each shown on its own page (app/settings/[group].tsx).
+
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { CELEBRATIONS, CELEBRATION_IDS } from "@lumen/shared/calendar";
 import { birthdayLabel, pickBirthday } from "../components/Birthday";
@@ -20,43 +22,23 @@ import { Icon } from "../components/Icon";
 import { pickZip, shareBytes } from "../lib/files";
 import { FONTS, useColors } from "../theme";
 import * as Linking from "expo-linking";
-import { OPEN_SOURCE, PRIVACY_URL, SOURCE_URL, TERMS_URL, WEATHER_CREDIT } from "@lumen/shared";
+import { OPEN_SOURCE, PRIVACY_URL, TERMS_URL, WEATHER_CREDIT } from "@lumen/shared";
 import { Tap } from "../components/Tap";
+import { friendlyError } from "../lib/errors";
 
-export default function Settings() {
-  const c = useColors();
-  return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-      <ModesSection />
-      <Account />
-      <People />
-      <AiConnection />
-      <Appearance />
-      <CalendarSection />
-      <Environment />
-      <Location />
-      <Data />
-      <About />
-      <Text style={{ color: c.faint, fontSize: 12, textAlign: "center", marginTop: 18 }}>
-        Lumen {Application.nativeApplicationVersion ?? ""} · {lumen.account.current ? "Syncing" : "Notes stay on this phone"}
-      </Text>
-    </ScrollView>
-  );
-}
-
-function ModesSection() {
+export function ModesSection() {
   const modes = useModes() ?? LEGACY_MODES;
   const [error, setError] = useState<string>();
   const c = useColors();
   return (
     <Section title="Lumen for…" note="Turning something off only hides it. Your tasks, pages and projects stay safe. Saved to your account.">
-      <ModeToggles value={modes} onChange={(m) => lumen.profile.setModes(m).then(() => setError(undefined), (e: Error) => setError(e.message))} />
+      <ModeToggles value={modes} onChange={(m) => lumen.profile.setModes(m).then(() => setError(undefined), (e: unknown) => setError(friendlyError(e)))} />
       {error ? <Text style={{ color: c.danger, marginTop: 8 }}>{error}</Text> : null}
     </Section>
   );
 }
 
-function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+export function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   const c = useColors();
   return (
     <View style={{ marginBottom: 26 }}>
@@ -67,12 +49,12 @@ function Section({ title, note, children }: { title: string; note?: string; chil
   );
 }
 
-function Label({ children }: { children: ReactNode }) {
+export function Label({ children }: { children: ReactNode }) {
   const c = useColors();
   return <Text style={{ color: c.text, fontSize: 15, marginTop: 14, marginBottom: 8 }}>{children}</Text>;
 }
 
-function Chips<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string; icon?: IconName }[]; onChange: (v: T) => void }) {
+export function Chips<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string; icon?: IconName }[]; onChange: (v: T) => void }) {
   const c = useColors();
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -93,7 +75,7 @@ function Chips<T extends string>({ value, options, onChange }: { value: T; optio
   );
 }
 
-function Account() {
+export function AccountSection() {
   const c = useColors();
   const { user, available } = useAccount();
   const [busy, setBusy] = useState(false);
@@ -157,7 +139,7 @@ function DeleteAccount() {
       setPassword("");
       router.replace("/");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(friendlyError(e));
       setBusy(false);
     }
   };
@@ -173,8 +155,8 @@ function DeleteAccount() {
     <View style={{ backgroundColor: c.hover, borderRadius: 18, padding: 16, marginTop: 22 }}>
       <Text style={{ color: c.tokens.danger, fontSize: 16, fontWeight: "600" }}>Delete your account</Text>
       <Text style={{ color: c.muted, fontSize: 13, lineHeight: 19, marginTop: 6 }}>
-        This deletes your account and everything Lumen&apos;s server keeps for it: every workspace you own with its pages and files, your sessions and AI links, friends,
-        notifications and dictionary. People you share with lose access to your workspaces. It can&apos;t be undone. To keep a copy, use Backup first.
+        This deletes your account and everything saved with it online: your workspaces with their pages and files, your friends, notifications, links for Claude and
+        your dictionary. People you share with lose access too. It can&apos;t be undone. To keep a copy, make a backup first.
       </Text>
       <TextInput
         value={password}
@@ -209,63 +191,94 @@ function DeleteAccount() {
   );
 }
 
-/** Privacy, terms, and the open-source work Lumen is built on. */
-function About() {
+/** The version, privacy and terms. The credits for the work Lumen is built on sit one tap further. */
+export function About() {
   const c = useColors();
-  const link = (label: string, url: string, icon: IconName) => (
-    <Pressable key={label} onPress={() => void Linking.openURL(url)} style={({ pressed }) => [styles.card, { backgroundColor: c.hover, marginTop: 8, opacity: pressed ? 0.7 : 1 }]}>
+  const link = (label: string, onPress: () => void, icon: IconName, external = true) => (
+    <Pressable key={label} onPress={onPress} style={({ pressed }) => [styles.card, { backgroundColor: c.hover, marginTop: 8, opacity: pressed ? 0.7 : 1 }]}>
       <Icon name={icon} size={17} color={c.muted} />
       <Text style={{ color: c.text, fontSize: 15, flex: 1 }}>{label}</Text>
-      <Icon name="external-link" size={15} color={c.faint} />
+      <Icon name={external ? "external-link" : "chevron-right"} size={15} color={c.faint} />
     </Pressable>
   );
   return (
-    <Section title="About" note="Lumen is built on open-source work. Thank you to everyone behind it.">
-      {link("Privacy policy", PRIVACY_URL, "shield")}
-      {link("Terms of use", TERMS_URL, "file-text")}
-      {link("Lumen's source", SOURCE_URL, "code-xml")}
-      <View style={{ marginTop: 14 }}>
-        {OPEN_SOURCE.filter((n) => n.on !== "desktop").map((n) => (
-          <Pressable key={n.name} onPress={() => void Linking.openURL(n.url)} style={{ flexDirection: "row", paddingVertical: 6, gap: 12 }}>
-            <Text style={{ color: c.muted, fontSize: 13, flex: 1 }} numberOfLines={1}>{n.name}</Text>
-            <Text style={{ color: c.faint, fontSize: 12.5 }}>{n.license}</Text>
-          </Pressable>
-        ))}
+    <Section title="About Lumen" note="A calm place for your notes, books and plans.">
+      <View style={[styles.card, { backgroundColor: c.hover }]}>
+        <Icon name="sparkles" size={17} color={c.accent} />
+        <Text style={{ color: c.text, fontSize: 15, flex: 1 }}>Version {Application.nativeApplicationVersion ?? ""}</Text>
+        <Text style={{ color: c.muted, fontSize: 13 }}>{lumen.account.current ? "Syncing" : "On this phone only"}</Text>
       </View>
-      <Pressable onPress={() => void Linking.openURL(WEATHER_CREDIT.url)} style={{ marginTop: 10 }}>
-        <Text style={{ color: c.faint, fontSize: 12 }}>{WEATHER_CREDIT.text}</Text>
+      {link("Privacy policy", () => void Linking.openURL(PRIVACY_URL), "shield")}
+      {link("Terms of use", () => void Linking.openURL(TERMS_URL), "file-text")}
+      <Pressable onPress={() => router.push("/settings/credits")} style={{ marginTop: 22, alignSelf: "center", padding: 8 }}>
+        <Text style={{ color: c.faint, fontSize: 12.5 }}>Acknowledgements</Text>
       </Pressable>
     </Section>
   );
 }
 
-/** Friends and the dictionary each get their own screen. */
-function People() {
+/** Thanks to the projects Lumen is built with (their licences ask for it). */
+export function Credits() {
   const c = useColors();
-  const { user } = useAccount();
-  const [words, setWords] = useState(lumen.dictionary.words().length);
-  useEffect(() => lumen.dictionary.onChange((w) => setWords(w.length)), []);
-  const link = (icon: IconName, label: string, note: string, onPress: () => void) => (
-    <Tap onPress={onPress} android_ripple={{ color: c.hover }} style={[styles.card, { backgroundColor: c.hover, marginBottom: 10 }]}>
-      <View style={[styles.tile, { backgroundColor: c.accentSoft }]}>
-        <Icon name={icon} size={20} color={c.accent} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: c.text, fontSize: 15 }}>{label}</Text>
-        <Text style={{ color: c.muted, fontSize: 12.5 }}>{note}</Text>
-      </View>
-      <Icon name="chevron-right" size={18} color={c.faint} />
-    </Tap>
-  );
   return (
-    <View style={{ marginBottom: 26 }}>
-      {user ? link("users", "Friends", "Share with them in one tap", () => router.push("/friends")) : null}
-      {link("spell-check", "Dictionary", words ? `${words} word${words === 1 ? "" : "s"} the spellchecker accepts` : "Words the spellchecker accepts", () => router.push("/dictionary"))}
-    </View>
+    <Section title="Acknowledgements" note="Lumen is built with the help of these projects. Thank you to everyone behind them.">
+      {OPEN_SOURCE.filter((n) => n.on !== "desktop").map((n) => (
+        <Pressable key={n.name} onPress={() => void Linking.openURL(n.url)} style={{ flexDirection: "row", paddingVertical: 7, gap: 12 }}>
+          <Text style={{ color: c.muted, fontSize: 13.5, flex: 1 }} numberOfLines={1}>{n.name}</Text>
+          <Text style={{ color: c.faint, fontSize: 12.5 }}>{n.license}</Text>
+        </Pressable>
+      ))}
+      <Pressable onPress={() => void Linking.openURL(WEATHER_CREDIT.url)} style={{ marginTop: 12 }}>
+        <Text style={{ color: c.faint, fontSize: 12.5 }}>{WEATHER_CREDIT.text}</Text>
+      </Pressable>
+    </Section>
   );
 }
 
-function AiConnection() {
+/** Spellcheck, which spelling, and the words you've taught Lumen. */
+export function Spelling() {
+  const c = useColors();
+  const { settings, update } = useAmbient();
+  const [words, setWords] = useState(lumen.dictionary.words().length);
+  useEffect(() => lumen.dictionary.onChange((w) => setWords(w.length)), []);
+  return (
+    <Section title="Spelling" note="Lumen underlines words it doesn't know. Tap one to fix it or teach it to Lumen.">
+      <View style={styles.toggleRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.text, fontSize: 15 }}>Check my spelling</Text>
+          <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18, marginTop: 2 }}>Underline misspelled words as you write.</Text>
+        </View>
+        <Switch value={settings.spellcheck} onValueChange={(spellcheck) => update({ spellcheck })} trackColor={{ true: c.accent, false: c.active }} thumbColor="#fff" />
+      </View>
+      {settings.spellcheck ? (
+        <>
+          <Label>Spelling</Label>
+          <Chips
+            value={settings.spelling}
+            onChange={(spelling) => update({ spelling })}
+            options={[
+              { value: "auto", label: "Automatic" },
+              { value: "en-GB", label: "British" },
+              { value: "en-US", label: "American" },
+            ]}
+          />
+        </>
+      ) : null}
+      <Tap onPress={() => router.push("/dictionary")} android_ripple={{ color: c.active }} style={[styles.card, { backgroundColor: c.hover, marginTop: 18 }]}>
+        <View style={[styles.tile, { backgroundColor: c.accentSoft }]}>
+          <Icon name="book-a" size={20} color={c.accent} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: c.text, fontSize: 15 }}>My dictionary</Text>
+          <Text style={{ color: c.muted, fontSize: 12.5 }}>{words ? `${words} word${words === 1 ? "" : "s"} you've taught Lumen` : "Words you teach Lumen"}</Text>
+        </View>
+        <Icon name="chevron-right" size={18} color={c.faint} />
+      </Tap>
+    </Section>
+  );
+}
+
+export function AiConnection() {
   const c = useColors();
   const { user } = useAccount();
   const [links, setLinks] = useState<{ id: string; created_at: number }[]>();
@@ -279,14 +292,14 @@ function AiConnection() {
     try {
       const url = await lumen.account.createAiLink();
       setLinks(await lumen.account.aiLinks());
-      await Share.share({ message: url, title: "Lumen AI connection" });
+      await Share.share({ message: url, title: "Lumen link for Claude" });
     } catch {}
     setBusy(false);
   };
   return (
     <Section
-      title="AI connection"
-      note="A private link that lets Claude read and edit your notes. In Claude, open Settings → Connectors → Add custom connector and paste it."
+      title="Connect to Claude"
+      note="Make a private link that lets Claude read and help with your notes. In the Claude app, open Settings, then Connectors, choose Add custom connector and paste the link."
     >
       <Pressable disabled={busy} onPress={create} style={[styles.button, { backgroundColor: c.accent }]}>
         {busy ? <ActivityIndicator color={c.accentText} /> : <Icon name="link" size={17} color={c.accentText} />}
@@ -295,14 +308,14 @@ function AiConnection() {
       {links?.map((l) => (
         <View key={l.id} style={[styles.row, { gap: 10 }]}>
           <Icon name="link" size={16} color={c.muted} />
-          <Text style={{ flex: 1, color: c.text }}>Link from {new Date(l.created_at).toLocaleDateString()}</Text>
+          <Text style={{ flex: 1, color: c.text }}>Link made {new Date(l.created_at).toLocaleDateString()}</Text>
           <Pressable
             onPress={async () => {
               await lumen.account.revokeAiLink(l.id);
               setLinks(await lumen.account.aiLinks());
             }}
           >
-            <Text style={{ color: c.danger }}>Revoke</Text>
+            <Text style={{ color: c.danger }}>Turn off</Text>
           </Pressable>
         </View>
       ))}
@@ -310,7 +323,7 @@ function AiConnection() {
   );
 }
 
-function CalendarSection() {
+export function CalendarSection() {
   const c = useColors();
   const { settings, update, preview } = useAmbient();
   const [birthday, setBirthday] = useState(lumen.profile.birthday);
@@ -325,7 +338,7 @@ function CalendarSection() {
     </View>
   );
   return (
-    <Section title="Calendar" note="Your events, the holidays and your birthday, with reminders in the notification bar.">
+    <Section title="Calendar & reminders" note="Your events, holidays and your birthday, with reminders even when Lumen is closed.">
       <Label>Your birthday</Label>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         <Pressable
@@ -368,11 +381,11 @@ function CalendarSection() {
   );
 }
 
-function Appearance() {
+export function Appearance() {
   const c = useColors();
   const { settings, update } = useAmbient();
   return (
-    <Section title="Appearance" note="Lumen shifts with the time of day.">
+    <Section title="Appearance" note="How Lumen looks. It changes gently with the time of day.">
       <ThemePicker />
       <AccentPicker />
       <Label>Light or dark</Label>
@@ -392,28 +405,8 @@ function Appearance() {
         </View>
         <Switch value={settings.skyBehindPage} onValueChange={(skyBehindPage) => update({ skyBehindPage })} trackColor={{ true: c.accent, false: c.active }} thumbColor="#fff" />
       </View>
-      <View style={styles.toggleRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: c.text, fontSize: 15 }}>Spellcheck</Text>
-          <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18, marginTop: 2 }}>Underline misspelled words. Tap one for corrections.</Text>
-        </View>
-        <Switch value={settings.spellcheck} onValueChange={(spellcheck) => update({ spellcheck })} trackColor={{ true: c.accent, false: c.active }} thumbColor="#fff" />
-      </View>
-      {settings.spellcheck ? (
-        <>
-          <Label>Spelling</Label>
-          <Chips
-            value={settings.spelling}
-            onChange={(spelling) => update({ spelling })}
-            options={[
-              { value: "auto", label: "Auto" },
-              { value: "en-GB", label: "British" },
-              { value: "en-US", label: "American" },
-            ]}
-          />
-        </>
-      ) : null}
-      <Label>Motion</Label>
+      <Label>Movement</Label>
+      <Text style={{ color: c.muted, fontSize: 13, marginBottom: 8 }}>Alive moves everything; Calm slows it down; Still keeps it all at rest.</Text>
       <Chips value={settings.motion} onChange={(motion) => update({ motion })} options={[{ value: "full", label: "Alive" }, { value: "calm", label: "Calm" }, { value: "still", label: "Still" }]} />
       <Label>Clock</Label>
       <Chips value={settings.clock} onChange={(clock) => update({ clock })} options={[{ value: "auto", label: "Auto" }, { value: "12h", label: "12-hour" }, { value: "24h", label: "24-hour" }]} />
@@ -424,7 +417,7 @@ function Appearance() {
 }
 
 /** The theme: drawn decor that lives with the sky, or just the sky. */
-function ThemePicker() {
+export function ThemePicker() {
   const c = useColors();
   const { settings, update, theme, shuffle } = useAmbient();
   const card = (id: SceneId | null, name: string, icon: IconName) => {
@@ -556,7 +549,7 @@ function ShuffleOptions() {
 }
 
 /** Sky (the accent follows the time of day), a preset, or any hex color. */
-function AccentPicker() {
+export function AccentPicker() {
   const c = useColors();
   const { settings, update } = useAmbient();
   const custom = settings.accent && !ACCENT_PRESETS.some((p) => p.color === settings.accent) ? settings.accent : null;
@@ -650,10 +643,10 @@ function MoodCard({ mood, active, onPress }: { mood: Mood; active: boolean; onPr
   );
 }
 
-function Environment() {
+export function Environment() {
   const { settings, update } = useAmbient();
   return (
-    <Section title="Sky & mood" note="Show your real sky, or pick a mood.">
+    <Section title="Sky & mood" note="See your real sky outside, or pick a mood you like.">
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }} style={{ marginHorizontal: -16 }}>
         <View style={{ width: 6 }} />
         {MOODS.map((m) => (
@@ -669,7 +662,7 @@ function Environment() {
   );
 }
 
-function Location() {
+export function Location() {
   const c = useColors();
   const { settings, update, locateDevice, setLocation } = useAmbient();
   const [query, setQuery] = useState("");
@@ -684,7 +677,7 @@ function Location() {
 
   const loc = settings.location;
   return (
-    <Section title="Location & weather" note="Used for sunrise, sunset and the weather.">
+    <Section title="Location & weather" note="Lumen uses it for your sunrise, sunset and weather. It stays on this phone.">
       <View style={[styles.card, { backgroundColor: c.hover }]}>
         <View style={[styles.tile, { backgroundColor: c.accentSoft }]}>
           <Icon name="map-pin" size={20} color={c.accent} />
@@ -702,7 +695,7 @@ function Location() {
             const l = await locateDevice();
             setStatus(`Set to ${l.label}`);
           } catch (e) {
-            setStatus(String(e).replace(/^Error: /, ""));
+            setStatus(friendlyError(e));
           }
         }}
       >
@@ -732,14 +725,14 @@ function Location() {
         </Pressable>
       ))}
       <View style={styles.row}>
-        <Text style={{ color: c.text, fontSize: 15, flex: 1 }}>Live weather</Text>
+        <Text style={{ color: c.text, fontSize: 15, flex: 1 }}>Show the real weather</Text>
         <Switch value={settings.liveWeather} onValueChange={(liveWeather) => update({ liveWeather })} trackColor={{ true: c.accent, false: c.active }} thumbColor="#fff" />
       </View>
     </Section>
   );
 }
 
-function Data() {
+export function Data() {
   const c = useColors();
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string>();
@@ -751,7 +744,7 @@ function Data() {
     try {
       await task();
     } catch (e) {
-      setMessage(String(e).replace(/^Error: /, ""));
+      setMessage(friendlyError(e));
     } finally {
       setBusy(null);
     }
@@ -765,9 +758,9 @@ function Data() {
   );
 
   return (
-    <Section title="Backup & import" note="All your notes in one file. Restore it on any device.">
+    <Section title="Backup & import" note="Keep all your notes in one file, and bring them back on any phone or computer.">
       <View style={{ gap: 10 }}>
-        {button("download", "Export backup", () =>
+        {button("download", "Make a backup", () =>
           run("Packing your notes…", async () => {
             const backup = await lumen.exportBackup();
             await shareBytes(backup.fileName, backup.bytes);
@@ -791,7 +784,7 @@ function Data() {
           }))}
       </View>
       <Text style={{ color: c.muted, fontSize: 12.5, lineHeight: 18, marginTop: 10 }}>
-        From Notion: Settings → Export all workspace content → Markdown & CSV.
+        Coming from Notion? In Notion, open Settings, choose Export all workspace content, pick Markdown & CSV, then import the file here.
       </Text>
       {busy ? (
         <View style={[styles.row, { gap: 10 }]}>
@@ -802,8 +795,8 @@ function Data() {
       {message ? <Text style={{ color: c.text, marginTop: 12 }}>{message}</Text> : null}
       {summary ? (
         <Text style={{ color: c.muted, fontSize: 12.5, marginTop: 4 }}>
-          {summary.pages} pages · {summary.blocks} blocks · {summary.images} images
-          {summary.skipped ? ` · ${summary.skipped} already here` : ""}
+          {summary.pages} pages · {summary.images} pictures
+          {summary.skipped ? ` · ${summary.skipped} were already here` : ""}
         </Text>
       ) : null}
     </Section>

@@ -14,6 +14,7 @@ import type { IconName } from "@lumen/shared/icons";
 import { useFriends } from "../../lib/friends";
 import { FONTS, useColors } from "../../theme";
 import { Tap } from "../../components/Tap";
+import { friendlyError } from "../../lib/errors";
 
 type Tab = "page" | "workspace";
 const ROLE_LABEL: Record<Role, string> = { owner: "Owner", editor: "Can edit", viewer: "Can view" };
@@ -56,7 +57,7 @@ export default function Share() {
     if (tab === "workspace" && !inSpace) return setPeople([]);
     withTimeout(tab === "page" ? lumen.account.pageShares(id) : lumen.account.members(spaceId)).then(
       (p) => alive && setPeople(p),
-      (e) => alive && setError(e instanceof AccountError || e instanceof Error ? e.message : String(e)),
+      (e) => alive && setError(friendlyError(e)),
     );
     return () => {
       alive = false;
@@ -70,7 +71,7 @@ export default function Share() {
       setPeople(await task());
       return true;
     } catch (e) {
-      setError(e instanceof AccountError ? e.message : String(e));
+      setError(friendlyError(e));
       return false;
     } finally {
       setBusy(false);

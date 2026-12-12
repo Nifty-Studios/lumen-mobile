@@ -101,7 +101,7 @@ export default function PageEditor(props: Props) {
       schema: lumenSchema,
       initialContent: (initialContent ?? undefined) as never,
       uploadFile: imageToDataUrl,
-      dictionary: { ...en, placeholders: { ...en.placeholders, default: "Write, or type / for blocks", emptyDocument: "Start writing, or type / for blocks" } },
+      dictionary: { ...en, placeholders: { ...en.placeholders, default: "Write, or type / to add a heading, list, table…", emptyDocument: "Start writing, or type / for headings, lists and more" } },
       // Lumen draws its own squiggles (with the person's dictionary), so the keyboard's are off.
       domAttributes: { editor: { spellcheck: "false" } },
     },
@@ -378,7 +378,7 @@ function SlashMenu({ items, selectedIndex, onItemClick }: SuggestionMenuProps<Sl
   useEffect(() => {
     list.current?.querySelector(`[data-index="${selectedIndex}"]`)?.scrollIntoView({ block: "nearest" });
   }, [selectedIndex]);
-  if (!items.length) return <div className="slash empty">No blocks match</div>;
+  if (!items.length) return <div className="slash empty">Nothing matches</div>;
   // A tap on anything that isn't text makes Android hide the keyboard, and the jump that follows
   // can swallow the tap. So taps are handled on touchend with the default cancelled: the editor
   // keeps focus and the keyboard stays up. A finger that moved was scrolling the list instead.

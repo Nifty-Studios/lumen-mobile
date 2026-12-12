@@ -59,7 +59,8 @@
     "typecheck": "tsc --noEmit",
     "editor-assets": "node scripts/editor-assets.mjs",
     "eas-build-pre-install": "node scripts/eas-shared.mjs",
-    "reader-assets": "node scripts/reader-assets.mjs"
+    "reader-assets": "node scripts/reader-assets.mjs",
+    "spell-native": "node scripts/spell-native.mjs"
   },
   "private": true
 }

@@ -531,3 +531,30 @@ body {
   font-size: 12.5px;
   line-height: 1.4;
 }
+
+/* Scrolling instead of turning: one column (or the PDF's pages one under another). */
+.rd-scroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.rd-scroll::-webkit-scrollbar {
+  display: none;
+}
+.rd-flow-scroll {
+  column-fill: initial;
+  columns: auto;
+}
+.rd-sheet {
+  flex: none;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 8px 24px -14px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.rd-sheet canvas {
+  display: block;
+}

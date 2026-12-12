@@ -45,3 +45,12 @@ export async function openInOtherApp(name: string, type: string, bytes: Uint8Arr
     await Sharing.shareAsync(file.uri, { mimeType: type, dialogTitle: name });
   }
 }
+
+/** A picture from the phone, as a data URL for a document (null when none was picked). */
+export async function pickImageDataUrl(): Promise<string | null> {
+  const result = await DocumentPicker.getDocumentAsync({ type: ["image/*"], copyToCacheDirectory: true });
+  const asset = result.canceled ? undefined : result.assets[0];
+  if (!asset) return null;
+  const type = asset.mimeType ?? (/\.png$/i.test(asset.name) ? "image/png" : "image/jpeg");
+  return `data:${type};base64,${await new File(asset.uri).base64()}`;
+}

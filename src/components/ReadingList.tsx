@@ -21,9 +21,15 @@ export function useReadingList(): ReadingSpot[] | undefined {
     };
     void lumen.reading.list().then(load);
     const offList = lumen.reading.onChange((l) => void load(l));
-    const offData = lumen.onChange(() => void lumen.reading.list().then(load));
+    // Only to notice a book moved to the trash: once writes settle, not with every keystroke.
+    let queued: ReturnType<typeof setTimeout> | undefined;
+    const offData = lumen.onChange(() => {
+      clearTimeout(queued);
+      queued = setTimeout(() => void lumen.reading.list().then(load), 1500);
+    });
     return () => {
       live = false;
+      clearTimeout(queued);
       offList();
       offData();
     };

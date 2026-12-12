@@ -7,10 +7,12 @@ import { Stack } from "expo-router";
 import type { LumenNotification } from "@lumen/shared";
 import type { IconName } from "@lumen/shared/icons";
 import { lumen } from "../db/lumen";
+import { HomeButton } from "../components/HomeButton";
 import { Icon } from "../components/Icon";
 import { ago, openNotification, useInbox } from "../lib/notifications";
 import { useColors } from "../theme";
 import { Tap } from "../components/Tap";
+import { friendlyError } from "../lib/errors";
 
 const ICON: Record<LumenNotification["kind"], IconName> = {
   page_shared: "file-text",
@@ -43,7 +45,7 @@ export default function Inbox() {
       await lumen.inbox.markRead([n.id]);
       await lumen.refreshInbox();
     } catch (e) {
-      setError(String(e instanceof Error ? e.message : e));
+      setError(friendlyError(e));
     } finally {
       setBusy(undefined);
     }
@@ -53,12 +55,16 @@ export default function Inbox() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Stack.Screen
         options={{
-          headerRight: () =>
-            items.length ? (
-              <Pressable hitSlop={8} onPress={() => (unread ? lumen.inbox.markRead() : lumen.inbox.clear())} style={{ paddingHorizontal: 6 }}>
-                <Text style={{ color: c.accent, fontSize: 15 }}>{unread ? "Mark all read" : "Clear"}</Text>
-              </Pressable>
-            ) : null,
+          headerRight: () => (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {items.length ? (
+                <Pressable hitSlop={8} onPress={() => (unread ? lumen.inbox.markRead() : lumen.inbox.clear())} style={{ paddingHorizontal: 6 }}>
+                  <Text style={{ color: c.accent, fontSize: 15 }}>{unread ? "Mark all read" : "Clear"}</Text>
+                </Pressable>
+              ) : null}
+              <HomeButton />
+            </View>
+          ),
         }}
       />
       {error ? <Text style={{ color: c.danger, paddingHorizontal: 18, paddingTop: 10 }}>{error}</Text> : null}

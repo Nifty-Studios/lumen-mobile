@@ -9,6 +9,7 @@ import { lumen } from "../../db/lumen";
 import { Icon } from "../../components/Icon";
 import { Tap } from "../../components/Tap";
 import { FONTS, useColors } from "../../theme";
+import { friendlyError } from "../../lib/errors";
 
 export default function NewProject() {
   const c = useColors();
@@ -29,7 +30,7 @@ export default function NewProject() {
       const id = await lumen.writing.createProject(space.id, { title: title.trim() || "Untitled project", template: templateId, ...(blank ? { kind: blankKind } : {}) });
       router.replace(`/writing/${id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(friendlyError(e));
       setBusy(false);
     }
   };

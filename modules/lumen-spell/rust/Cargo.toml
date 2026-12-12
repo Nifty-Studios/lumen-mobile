@@ -1,0 +1,22 @@
+[package]
+name = "lumen-spell"
+version = "1.0.0"
+edition = "2021"
+description = "Lumen's spellchecker on Android: Hunspell dictionaries through spellbook, called from Kotlin over JNI."
+license = "MIT"
+publish = false
+
+[lib]
+name = "lumen_spell"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+spellbook = "0.4"
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

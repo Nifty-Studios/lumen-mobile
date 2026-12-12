@@ -13,6 +13,7 @@ import { useLive } from "../../data/hooks";
 import PageEditor, { type PageEditorRef } from "../../components/PageEditor";
 import { SkyCard } from "../../ambient/SkyCard";
 import { useAmbient } from "../../ambient/AmbientProvider";
+import { HomeButton } from "../../components/HomeButton";
 import { Icon } from "../../components/Icon";
 import { ChoiceSheet, type Choice } from "../../components/Sheets";
 import { useColors } from "../../theme";
@@ -78,6 +79,11 @@ export default function PageScreen() {
   const iconTint = icon ? iconColor(icon.color, c.dark) : undefined;
   const t = c.tokens;
   const pdf = !!page?.format.pdf;
+  // Word-style documents open in the document editor.
+  const isDocument = !!page?.format.document;
+  useEffect(() => {
+    if (isDocument) router.replace(`/document/${id}`);
+  }, [isDocument, id]);
   const script = project?.meta.kind === "screenplay";
   const editorView = useMemo(
     () =>
@@ -173,9 +179,12 @@ export default function PageScreen() {
           headerTransparent: glass,
           headerStyle: { backgroundColor: glass ? "transparent" : c.bg },
           headerRight: () => (
-            <Pressable onPress={() => setMenuOpen(true)} hitSlop={10} style={styles.headerButton} accessibilityLabel="Page actions">
-              <Icon name="ellipsis" size={22} color={c.text} />
-            </Pressable>
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <HomeButton />
+              <Pressable onPress={() => setMenuOpen(true)} hitSlop={10} style={styles.headerButton} accessibilityLabel="Page actions">
+                <Icon name="ellipsis" size={22} color={c.text} />
+              </Pressable>
+            </View>
           ),
         }}
       />
