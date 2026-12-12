@@ -324,6 +324,19 @@ export default function DocumentEditor(props: Props) {
     };
   }, []);
 
+  // The whole page is shrunk with a transform, not CSS zoom: Android's WebView drew the spelling
+  // squiggles a line below their words inside a zoomed page. A transform leaves the layout box at
+  // full size, so the frame around it takes the page's height times the scale.
+  const [sheetH, setSheetH] = useState(0);
+  useEffect(() => {
+    const el = sheetRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSheetH(el.offsetHeight));
+    ro.observe(el);
+    setSheetH(el.offsetHeight);
+    return () => ro.disconnect();
+  }, []);
+
   // ---- the desk: fitting the page to the phone ----
   const [vw, setVw] = useState(() => window.innerWidth);
   useEffect(() => {
@@ -498,7 +511,7 @@ export default function DocumentEditor(props: Props) {
   const margins = layout.margins;
   const sheetStyle: CSSProperties =
     view === "print"
-      ? { width: pageW, minHeight: pageH, padding: `${margins.top * PX}px ${margins.right * PX}px ${margins.bottom * PX}px ${margins.left * PX}px`, zoom: scale }
+      ? { width: pageW, minHeight: pageH, padding: `${margins.top * PX}px ${margins.right * PX}px ${margins.bottom * PX}px ${margins.left * PX}px`, transform: `scale(${scale})`, transformOrigin: "top left" }
       : { width: "auto", minHeight: "calc(100vh - 160px)", padding: "18px 16px 36px" };
   const breaks = view === "print" ? Math.max(0, pages - 1) : 0;
 
@@ -577,7 +590,7 @@ export default function DocumentEditor(props: Props) {
 
       {/* The desk, with the page on it. */}
       <div className={`dk-desk ${view}`} style={{ paddingBottom: under }} onClick={(e) => setMisspelling(spell.current?.at(e.clientX, e.clientY))}>
-        <div className="dk-zoom" style={view === "print" ? { width: pageW * scale } : undefined}>
+        <div className="dk-zoom" style={view === "print" ? { width: pageW * scale, height: sheetH * scale, overflow: "hidden" } : undefined}>
           <div ref={sheetRef} className={`dk-sheet ${paper ? "paper" : "theme"}`} style={sheetStyle}>
             {Array.from({ length: breaks }, (_, i) => (
               <div key={i} className="dk-break" style={{ top: (i + 1) * pageH }}>
@@ -979,7 +992,7 @@ const css = `
     box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 14px 34px -18px rgba(0,0,0,.45); }
   .dk-desk.phone .dk-sheet { border-radius: 12px; }
   .dk-desk.phone .dk-start { top: 20px; left: 16px; }
-  .dk-desk.phone [data-content-type="heading"] { --level: 1.4em; padding-top: 10px; line-height: 1.3; }
+  .dk-desk.phone [data-content-type="heading"] { --level: 1.4em; padding-top: 16px; line-height: 1.3; }
   .dk-desk.phone [data-content-type="heading"][data-level="2"] { --level: 1.2em; }
   .dk-desk.phone [data-content-type="heading"][data-level="3"] { --level: 1.08em; }
   .dk-desk.phone [data-content-type="heading"] [data-size] { line-height: 1.25; }
@@ -1001,7 +1014,7 @@ const css = `
   .dk-sheet .bn-block-content { padding: 2px 0; }
   /* BlockNote sizes a heading on its block (--level: 3em, 2em, 1.3em); the h1 inside inherits it.
      Word's own proportions instead: Heading 1 is about 1.45× the body, 2 about 1.2×, 3 about 1.1×. */
-  .dk-sheet [data-content-type="heading"] { --level: 1.6em; padding-top: 14px; }
+  .dk-sheet [data-content-type="heading"] { --level: 1.6em; padding-top: 20px; }
   .dk-sheet [data-content-type="heading"][data-level="2"] { --level: 1.3em; }
   .dk-sheet [data-content-type="heading"][data-level="3"] { --level: 1.15em; }
   .dk-sheet [data-content-type="heading"] :is(h1, h2, h3) { font-size: 1em; }
