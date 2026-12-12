@@ -16,6 +16,7 @@ import { updates } from "../lib/updates";
 import * as Notifications from "expo-notifications";
 import { setStarted, startSystemNotifications, type NotificationData } from "../lib/system-notifications";
 import { openNotificationData } from "../lib/notifications";
+import { notificationData } from "../lib/push";
 import { LoadingMark, WelcomeVideo } from "../components/Intro";
 import { FONTS, useColors } from "../theme";
 
@@ -169,7 +170,7 @@ function NotificationTaps() {
   useEffect(() => {
     if (!last || handled.has(last.notification.request.identifier + last.notification.date)) return;
     handled.add(last.notification.request.identifier + last.notification.date);
-    void openNotificationData(last.notification.request.content.data as NotificationData);
+    void openNotificationData(notificationData(last.notification));
   }, [last]);
   return null;
 }

@@ -3,7 +3,9 @@
 //   instead of a heads-up, but they stay in the bar.
 // - Reminders for the next 30 days are scheduled with Android, so they ring with Lumen closed.
 // - A background task (about every 15 minutes, when Android allows) checks for new
-//   notifications and tops up the reminders. Real push would need FCM; this needs nothing.
+//   notifications and tops up the reminders.
+// - Builds with Firebase also get pushes from the server (lib/push.ts) within seconds. A pushed
+//   notice and the app's own copy share a tag ("notice-<id>"), so one replaces the other.
 
 import { AppState, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
@@ -11,6 +13,7 @@ import * as TaskManager from "expo-task-manager";
 import * as BackgroundTask from "expo-background-task";
 import type { Notice } from "@lumen/shared/client";
 import { lumen } from "../db/lumen";
+import { notificationData, startPush } from "./push";
 
 const TASK = "lumen-inbox";
 const AHEAD = 30 * 86_400_000;
@@ -43,7 +46,7 @@ function formatTime(hm: string) {
 
 Notifications.setNotificationHandler({
   handleNotification: async (n) => {
-    const data = n.request.content.data as NotificationData | undefined;
+    const data = notificationData(n);
     const front = AppState.currentState === "active";
     // In front, a notice already has the in-app banner.
     const banner = !(front && data?.kind === "notice");
@@ -86,6 +89,8 @@ export async function showNotice(n: Notice) {
   if (!(await Notifications.getPermissionsAsync()).granted) return;
   const data: NotificationData = { kind: "notice", noticeKind: n.kind, pageId: n.pageId, spaceId: n.spaceId, notificationId: n.notificationId };
   await Notifications.scheduleNotificationAsync({
+    // The same tag as the server's push of this notice (push.ts on the server).
+    ...(n.notificationId ? { identifier: `notice-${n.notificationId}` } : {}),
     content: { title: n.title, body: n.body, data, sound: "notify.wav" },
     trigger: { channelId: "notices" },
   });
@@ -150,6 +155,7 @@ export async function startSystemNotifications() {
   listen();
   await ensureChannels();
   await allowed();
+  void startPush();
   void rescheduleReminders().catch(console.warn);
   const offData = lumen.onChange((changed) => changed.some((c) => c.table === "block") && soon());
   const offSettings = lumen.onSettings(soon);
