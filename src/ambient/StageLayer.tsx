@@ -37,11 +37,11 @@ export function StageLayer({ foot, top }: { foot: number; top: number }) {
 
   // The city behind the clock is busy: a tint of the sky's own darkness (or light) under the words.
   const light = textOnSky(theme.skyMid, theme.dark) !== "#1f2230";
-  const veil = scene && sceneHasView(scene) ? (light ? "rgba(8,10,24,0.55)" : "rgba(255,255,255,0.42)") : null;
+  const veil = scene && (sceneHasView(scene) || scene === "express") ? (light ? "rgba(8,10,24,0.55)" : "rgba(255,255,255,0.42)") : null;
 
   // If the system takes the webview's renderer away (low memory), the stage starts over.
   const [round, setRound] = useState(0);
-  const skyKey = look.sky.join();
+  const skyKey = [...look.sky, look.fog, look.intensity, look.wind, look.clouds].join();
   // A DOM component re-sends all its props into the webview on every render: only make a new
   // element when what it shows changes.
   return useMemo(

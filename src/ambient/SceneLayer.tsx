@@ -15,7 +15,7 @@ import { useAmbient } from "./AmbientProvider";
  * instead of standing still there. Named here: the Workstation fills the desktop's sidebar too
  * (since 3.0) but has no stories to play.
  */
-export const sceneStaged = (id: SceneId | null | undefined): id is SceneId => id === "medieval" || id === "cyberpunk";
+export const sceneStaged = (id: SceneId | null | undefined): id is SceneId => id === "medieval" || id === "cyberpunk" || id === "express";
 
 /**
  * The moment as the drawings see it, steady between real changes. Still by default; `animated`
@@ -27,7 +27,7 @@ export function useSceneLook(animated = false): { scene: SceneId | null; look: S
   const daylight = Math.round(live.daylight * 20) / 20;
   // The part of the day is in it too: the Medieval theme tells a different scene in each.
   const key = `${dayPart(live)}|${live.dark}|${daylight}|${live.snow}|${live.rain}|${live.storm}|${live.accent}|${live.animated}|${live.celebration}|${live.season}|${live.month}-${live.day}`;
-  const skyKey = live.sky.join();
+  const skyKey = [ ...live.sky, live.fog, live.clouds, live.wind, live.intensity ].join();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const look = useMemo(() => ({ ...live, daylight }), [key, skyKey]);
   return { scene, look, key };

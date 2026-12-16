@@ -12,6 +12,7 @@
 
 import "./scene.css";
 import "./stage.css";
+import { Express } from "./Express";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import {
   dayPart,
@@ -151,7 +152,11 @@ function useViewport() {
   return size;
 }
 
-export function Stage({ scene, look, moment, motion, foot, top, veil, paused }: StageProps) {
+export function Stage(props: StageProps) {
+  return props.scene === "express" ? <Express {...props} /> : <SvgStage {...props} />;
+}
+
+function SvgStage({ scene, look, moment, motion, foot, top, veil, paused }: StageProps) {
   current = { scene, look };
   const { w: W, h: H } = useViewport();
 

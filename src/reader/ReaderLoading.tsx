@@ -31,6 +31,8 @@ interface Dress {
 
 function dressFor(scene: SceneId | null, accent: string): Dress {
   switch (scene) {
+    case "express":
+      return { cover: "#573025", edge: "#34211b", page: "#ebd6b8", line: "#bd8d5d", words: "Finding a window seat…" };
     case "workstation":
       return { cover: "#6e4326", edge: "#4c2c18", page: "#f5ecdc", line: "#cdbfa8", words: "Clearing a spot on the desk…" };
     case "forest":
@@ -62,6 +64,7 @@ interface Bit {
 
 function bitsFor(scene: SceneId | null, accent: string): Bit[] {
   switch (scene) {
+    case "express":
     case "workstation":
       return [0, 1, 2].map((i) => ({ kind: "steam" as const, x: 11 + i * 5, y: 104, dx: (i - 1) * 4, dy: -46, dur: 2600, delay: i * 800, size: 16, color: "rgba(255,255,255,0.75)" }));
     case "restaurant":
@@ -150,6 +153,7 @@ function Drift({ bit, still }: { bit: Bit; still: boolean }) {
 /** The things that stand beside the book, still. */
 function Beside({ scene }: { scene: SceneId | null }) {
   switch (scene) {
+    case "express":
     case "workstation":
       // A mug of coffee by the book.
       return (
