@@ -10,6 +10,7 @@
 // the tap), so the caret and the keyboard stay where they were.
 
 import "./editor.css";
+import "./toggleState";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/mantine";

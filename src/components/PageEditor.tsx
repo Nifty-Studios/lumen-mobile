@@ -5,6 +5,7 @@
 
 // BlockNote's own styles, flattened: Metro drops the @imports in @blocknote/mantine/style.css.
 import "./editor.css";
+import "./toggleState";
 import { useEffect, useRef, useState, type Ref } from "react";
 import { SuggestionMenuController, useCreateBlockNote, type SuggestionMenuProps } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/mantine";
