@@ -504,6 +504,8 @@ const css = EDITOR_FONT_CSS + `
     --bn-border-radius: 12px; --mantine-color-default-border: transparent; --bn-font-family: system-ui, Roboto, sans-serif;
   }
   .bn-container .bn-editor { padding-inline: 22px; background: transparent; font-size: 16.5px; line-height: 1.65; }
+  /* Let long links shrink with their block, including quotes and toggle titles. */
+  .bn-editor .bn-inline-content { overflow-wrap: anywhere; }
   .bn-container [data-is-empty-and-focused] .bn-inline-content::before { color: var(--faint); }
   .bn-block-content[data-content-type="heading"] h1, .bn-block-content[data-content-type="heading"] h2, .bn-block-content[data-content-type="heading"] h3 {
     font-family: "Fraunces Variable", Georgia, serif; font-weight: 600; font-variation-settings: "SOFT" 60; }

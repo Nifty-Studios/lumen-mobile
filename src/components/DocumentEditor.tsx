@@ -1010,6 +1010,7 @@ const css = `
     --bn-border-radius: 10px; --mantine-color-default-border: transparent; --bn-font-family: var(--doc-font);
   }
   .dk-sheet .bn-container .bn-editor { padding-inline: 0; background: transparent; font-family: var(--doc-font); font-size: var(--doc-size); line-height: var(--doc-leading); color: var(--ink); }
+  .dk-sheet .bn-inline-content { overflow-wrap: anywhere; }
   .dk-sheet .bn-block-outer:not(:first-child) .bn-block-content { margin-top: 0; }
   .dk-sheet .bn-block-content { padding: 2px 0; }
   /* BlockNote sizes a heading on its block (--level: 3em, 2em, 1.3em); the h1 inside inherits it.
